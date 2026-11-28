@@ -1,0 +1,15 @@
+node_modules/
+dist/
+build/
+.dart_tool/
+.flutter-plugins-dependencies
+.pub/
+.idea/
+.vscode/
+
+.env
+.env.*
+!.env.example
+*.local
+*.log
+*.tsbuildinfo

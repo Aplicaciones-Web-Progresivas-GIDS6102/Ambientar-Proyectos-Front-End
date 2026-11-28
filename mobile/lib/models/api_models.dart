@@ -1,0 +1,310 @@
+/// Modelos y DTOs en Dart sincronizados con los contratos JSON del Backend Spring Boot (GESTO PAGO).
+class AuthResponse {
+  final String token;
+  final String tokenType;
+  final String username;
+  final int clienteId;
+  final int expiresInSeconds;
+
+  const AuthResponse({
+    required this.token,
+    required this.tokenType,
+    required this.username,
+    required this.clienteId,
+    required this.expiresInSeconds,
+  });
+
+  factory AuthResponse.fromJson(Map<String, dynamic> json) {
+    return AuthResponse(
+      token: (json['token'] ?? '').toString(),
+      tokenType: (json['tokenType'] ?? 'Bearer').toString(),
+      username: (json['username'] ?? '').toString(),
+      clienteId: int.tryParse(json['clienteId']?.toString() ?? '0') ?? 0,
+      expiresInSeconds: int.tryParse(json['expiresInSeconds']?.toString() ?? '86400') ?? 86400,
+    );
+  }
+}
+
+class SaldoDto {
+  final int? id;
+  final int? cuentaId;
+  final double saldoDisponible;
+  final double saldoContable;
+  final String moneda;
+  final String? fechaActualizacion;
+
+  const SaldoDto({
+    this.id,
+    this.cuentaId,
+    required this.saldoDisponible,
+    required this.saldoContable,
+    required this.moneda,
+    this.fechaActualizacion,
+  });
+
+  factory SaldoDto.fromJson(Map<String, dynamic> json) {
+    return SaldoDto(
+      id: json['id'] != null ? int.tryParse(json['id'].toString()) : null,
+      cuentaId: json['cuentaId'] != null ? int.tryParse(json['cuentaId'].toString()) : null,
+      saldoDisponible: double.tryParse(json['saldoDisponible']?.toString() ?? '0') ?? 0.0,
+      saldoContable: double.tryParse(json['saldoContable']?.toString() ?? '0') ?? 0.0,
+      moneda: (json['moneda'] ?? 'MXN').toString(),
+      fechaActualizacion: json['fechaActualizacion']?.toString(),
+    );
+  }
+}
+
+class CuentaResponse {
+  final int id;
+  final int clienteId;
+  final String numeroCuenta;
+  final String estatusNombre;
+  final SaldoDto? saldo;
+
+  const CuentaResponse({
+    required this.id,
+    required this.clienteId,
+    required this.numeroCuenta,
+    required this.estatusNombre,
+    this.saldo,
+  });
+
+  CuentaResponse copyWith({SaldoDto? saldo}) {
+    return CuentaResponse(
+      id: id,
+      clienteId: clienteId,
+      numeroCuenta: numeroCuenta,
+      estatusNombre: estatusNombre,
+      saldo: saldo ?? this.saldo,
+    );
+  }
+
+  factory CuentaResponse.fromJson(Map<String, dynamic> json) {
+    final estatus = json['estatusCuenta'] as Map<String, dynamic>?;
+    final saldoMap = json['saldo'] as Map<String, dynamic>?;
+    return CuentaResponse(
+      id: int.tryParse(json['id']?.toString() ?? '0') ?? 0,
+      clienteId: int.tryParse(json['clienteId']?.toString() ?? '0') ?? 0,
+      numeroCuenta: (json['numeroCuenta'] ?? '').toString(),
+      estatusNombre: (estatus?['nombre'] ?? 'ACTIVA').toString(),
+      saldo: saldoMap != null ? SaldoDto.fromJson(saldoMap) : null,
+    );
+  }
+}
+
+class ProductoDto {
+  final String servicio;
+  final String producto;
+  final String idServicio;
+  final String idProducto;
+  final String idCatTipoServicio;
+  final String tipoFront;
+  final bool hasDigitoVerificador;
+  final double precio;
+  final bool showAyuda;
+  final String tipoReferencia;
+  final String legend;
+
+  const ProductoDto({
+    required this.servicio,
+    required this.producto,
+    required this.idServicio,
+    required this.idProducto,
+    required this.idCatTipoServicio,
+    required this.tipoFront,
+    required this.hasDigitoVerificador,
+    required this.precio,
+    required this.showAyuda,
+    required this.tipoReferencia,
+    required this.legend,
+  });
+
+  factory ProductoDto.fromJson(Map<String, dynamic> json) {
+    return ProductoDto(
+      servicio: (json['servicio'] ?? '').toString(),
+      producto: (json['producto'] ?? '').toString(),
+      idServicio: (json['idServicio'] ?? '').toString(),
+      idProducto: (json['idProducto'] ?? '').toString(),
+      idCatTipoServicio: (json['idCatTipoServicio'] ?? '').toString(),
+      tipoFront: (json['tipoFront'] ?? '0').toString(),
+      hasDigitoVerificador: json['hasDigitoVerificador'] == true,
+      precio: double.tryParse(json['precio']?.toString() ?? '0') ?? 0.0,
+      showAyuda: json['showAyuda'] == true,
+      tipoReferencia: (json['tipoReferencia'] ?? '').toString(),
+      legend: (json['legend'] ?? '').toString(),
+    );
+  }
+}
+
+class ConsultaProductosResponse {
+  final String codigo;
+  final String mensaje;
+  final List<ProductoDto> productos;
+
+  const ConsultaProductosResponse({
+    required this.codigo,
+    required this.mensaje,
+    required this.productos,
+  });
+
+  factory ConsultaProductosResponse.fromJson(Map<String, dynamic> json) {
+    final list = (json['productos'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(ProductoDto.fromJson)
+        .toList();
+    return ConsultaProductosResponse(
+      codigo: (json['codigo'] ?? '01').toString(),
+      mensaje: (json['mensaje'] ?? '').toString(),
+      productos: list,
+    );
+  }
+}
+
+class Solicitud2FAResponseData {
+  final int vigenciaSegundos;
+  final String correoEnmascarado;
+  final double monto;
+
+  const Solicitud2FAResponseData({
+    required this.vigenciaSegundos,
+    required this.correoEnmascarado,
+    required this.monto,
+  });
+
+  factory Solicitud2FAResponseData.fromJson(Map<String, dynamic> json) {
+    return Solicitud2FAResponseData(
+      vigenciaSegundos: int.tryParse(json['vigenciaSegundos']?.toString() ?? '300') ?? 300,
+      correoEnmascarado: (json['correoEnmascarado'] ?? '***').toString(),
+      monto: double.tryParse(json['monto']?.toString() ?? '0') ?? 0.0,
+    );
+  }
+}
+
+class PagoServicioResponse {
+  final String estado; // APLICADO | PENDIENTE_CONFIRMACION | RECHAZADO
+  final String upc;
+  final String idServicio;
+  final String idProducto;
+  final double monto;
+  final String mensaje;
+  final int codigoInterno;
+
+  const PagoServicioResponse({
+    required this.estado,
+    required this.upc,
+    required this.idServicio,
+    required this.idProducto,
+    required this.monto,
+    required this.mensaje,
+    required this.codigoInterno,
+  });
+
+  factory PagoServicioResponse.fromEnvelope(Map<String, dynamic> envelope) {
+    final int codigo = int.tryParse(envelope['codigo']?.toString() ?? '0') ?? 0;
+    final String msgEnvelope = (envelope['mensaje'] ?? '').toString();
+    final data = envelope['data'] as Map<String, dynamic>? ?? {};
+
+    String estado = (data['estado'] ?? '').toString();
+    if (estado.isEmpty) {
+      if (codigo == 0) {
+        estado = 'APLICADO';
+      } else if (codigo == 82) {
+        estado = 'PENDIENTE_CONFIRMACION';
+      } else {
+        estado = 'RECHAZADO';
+      }
+    }
+
+    return PagoServicioResponse(
+      estado: estado,
+      upc: (data['upc'] ?? '').toString(),
+      idServicio: (data['idServicio'] ?? '').toString(),
+      idProducto: (data['idProducto'] ?? '').toString(),
+      monto: double.tryParse(data['monto']?.toString() ?? '0') ?? 0.0,
+      mensaje: (data['mensaje'] ?? msgEnvelope).toString(),
+      codigoInterno: codigo,
+    );
+  }
+}
+
+class TransaccionRegistro {
+  final String upc;
+  final int clienteId;
+  final String username;
+  final String numCuenta;
+  final String idServicio;
+  final String idProducto;
+  final String nombreServicio;
+  final String nombreProducto;
+  final String categoriaId;
+  final String? referencia;
+  final String? telefono;
+  final double monto;
+  final String moneda;
+  final String estado;
+  final int codigoRespuesta;
+  final String mensaje;
+  final String fechaHora;
+
+  const TransaccionRegistro({
+    required this.upc,
+    required this.clienteId,
+    required this.username,
+    required this.numCuenta,
+    required this.idServicio,
+    required this.idProducto,
+    required this.nombreServicio,
+    required this.nombreProducto,
+    required this.categoriaId,
+    this.referencia,
+    this.telefono,
+    required this.monto,
+    required this.moneda,
+    required this.estado,
+    required this.codigoRespuesta,
+    required this.mensaje,
+    required this.fechaHora,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'upc': upc,
+        'clienteId': clienteId,
+        'username': username,
+        'numCuenta': numCuenta,
+        'idServicio': idServicio,
+        'idProducto': idProducto,
+        'nombreServicio': nombreServicio,
+        'nombreProducto': nombreProducto,
+        'categoriaId': categoriaId,
+        'referencia': referencia,
+        'telefono': telefono,
+        'monto': monto,
+        'moneda': moneda,
+        'estado': estado,
+        'codigoRespuesta': codigoRespuesta,
+        'mensaje': mensaje,
+        'fechaHora': fechaHora,
+      };
+
+  factory TransaccionRegistro.fromJson(Map<String, dynamic> json) {
+    return TransaccionRegistro(
+      upc: (json['upc'] ?? '').toString(),
+      clienteId: int.tryParse(json['clienteId']?.toString() ?? '0') ?? 0,
+      username: (json['username'] ?? '').toString(),
+      numCuenta: (json['numCuenta'] ?? '').toString(),
+      idServicio: (json['idServicio'] ?? '').toString(),
+      idProducto: (json['idProducto'] ?? '').toString(),
+      nombreServicio: (json['nombreServicio'] ?? '').toString(),
+      nombreProducto: (json['nombreProducto'] ?? '').toString(),
+      categoriaId: (json['categoriaId'] ?? '0').toString(),
+      referencia: json['referencia']?.toString(),
+      telefono: json['telefono']?.toString(),
+      monto: double.tryParse(json['monto']?.toString() ?? '0') ?? 0.0,
+      moneda: (json['moneda'] ?? 'MXN').toString(),
+      estado: (json['estado'] ?? 'PENDIENTE_CONFIRMACION').toString(),
+      codigoRespuesta: int.tryParse(json['codigoRespuesta']?.toString() ?? '0') ?? 0,
+      mensaje: (json['mensaje'] ?? '').toString(),
+      fechaHora: (json['fechaHora'] ?? '').toString(),
+    );
+  }
+}
