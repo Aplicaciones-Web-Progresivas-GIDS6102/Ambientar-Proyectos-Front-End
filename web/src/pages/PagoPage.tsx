@@ -28,6 +28,7 @@ import {
   getReferenceRequirement,
 } from '../utils/formatters';
 import { validatePaymentInput } from '../utils/validators';
+import { ComprobantePagoNoValido } from '../components/ComprobantePagoNoValido';
 import { ProviderAvatar } from '../components/ProviderAvatar';
 import { StatusBadge } from '../components/StatusBadge';
 
@@ -224,7 +225,10 @@ export const PagoPage: React.FC = () => {
           estado: txData.estado,
           codigoRespuesta: response.codigo,
           mensaje: txData.mensaje || response.mensaje,
-          fechaHora: new Date().toISOString(),
+          fechaHora: txData.fechaOperacion || new Date().toISOString(),
+          codigoProveedor: txData.codigoProveedor,
+          numAutorizacion: txData.numAutorizacion,
+          comprobante: txData.comprobante,
         });
       }
 
@@ -268,7 +272,10 @@ export const PagoPage: React.FC = () => {
           estado: res.data.estado,
           codigoRespuesta: res.codigo,
           mensaje: res.data.mensaje || res.mensaje,
-          fechaHora: new Date().toISOString(),
+          fechaHora: res.data.fechaOperacion || new Date().toISOString(),
+          codigoProveedor: res.data.codigoProveedor,
+          numAutorizacion: res.data.numAutorizacion,
+          comprobante: res.data.comprobante,
         });
         await refreshCuentas();
       }
@@ -1026,7 +1033,7 @@ export const PagoPage: React.FC = () => {
                 <XCircle size={36} />
               </div>
               <span className="badge badge-danger" style={{ marginBottom: 8 }}>
-                OPERACIÓN RECHAZADA • CÓDIGO 422
+                OPERACIÓN RECHAZADA • CÓDIGO {resultadoPago.codigoProveedor ?? '422'}
               </span>
               <h2 style={{ fontSize: 24, fontWeight: 800, color: 'var(--gp-text-main)' }}>
                 El Pago fue Rechazado
@@ -1053,6 +1060,15 @@ export const PagoPage: React.FC = () => {
               <AlertCircle size={18} />
               <div>{pagoError}</div>
             </div>
+          )}
+
+          {resultadoPago.estado === 'RECHAZADO' && resultadoPago.comprobante && (
+            <ComprobantePagoNoValido
+              comprobante={resultadoPago.comprobante}
+              servicio={`${selectedProduct.servicio} — ${selectedProduct.producto}`}
+              cuenta={numCuenta}
+              referencia={validatedParams.referencia || validatedParams.telefono}
+            />
           )}
 
           {/* Detalles del Comprobante Oficial */}
@@ -1099,6 +1115,12 @@ export const PagoPage: React.FC = () => {
                 {formatCurrency(resultadoPago.monto || validatedParams.monto)}
               </strong>
             </div>
+            {resultadoPago.numAutorizacion && (
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--gp-text-secondary)' }}>N° de Autorización (GestoPago):</span>
+                <strong>{resultadoPago.numAutorizacion}</strong>
+              </div>
+            )}
           </div>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between' }}>

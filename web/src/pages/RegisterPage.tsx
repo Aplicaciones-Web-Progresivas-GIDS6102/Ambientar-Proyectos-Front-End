@@ -1,457 +1,896 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, ArrowLeft, CheckCircle2, Sparkles, UserPlus } from 'lucide-react';
-import { authService } from '../services/authService';
-import { ClienteRequestDTO } from '../interfaces/api.types';
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Loader2,
+  Pencil,
+  RefreshCw,
+  ShieldAlert,
+  UserPlus,
+} from 'lucide-react';
+import { RegistroClienteResponseDTO } from '../interfaces/api.types';
+import { ApiError } from '../services/httpClient';
+import { registroService } from '../services/registroService';
+import { CatalogoRemoto, useCatalogosRegistro } from '../hooks/useCatalogosRegistro';
+import { formatCurrency } from '../utils/formatters';
+import {
+  aSolicitudClaves,
+  CAMPOS_POR_ETAPA,
+  CampoRegistro,
+  construirSolicitudRegistro,
+  ContextoValidacion,
+  datosClaveValidos,
+  ErroresRegistro,
+  ETAPAS_REGISTRO,
+  erroresDesdeBackend,
+  etapaDeCampo,
+  firmaDatosClave,
+  FORMULARIO_VACIO,
+  RegistroForm,
+  validarCampo,
+  validarEtapa,
+} from '../utils/registroValidators';
+
+type EstadoClaves = 'pendiente' | 'calculando' | 'calculada' | 'error';
+type EstadoCp = 'inactivo' | 'consultando' | 'encontrado' | 'no_existe' | 'manual';
+
+interface ClavesState {
+  estado: EstadoClaves;
+  curpCalculada?: string;
+  rfcCalculado?: string;
+  advertencia?: string;
+  error?: string;
+  editadas: boolean;
+}
+
+interface CpState {
+  estado: EstadoCp;
+  colonias: string[];
+  mensaje?: string;
+  fuente?: string;
+}
+
+const Spinner: React.FC<{ size?: number }> = ({ size = 16 }) => (
+  <Loader2 size={size} className="gp-spin" aria-hidden="true" />
+);
+
+interface CampoProps {
+  id: CampoRegistro;
+  label: string;
+  error?: string;
+  hint?: React.ReactNode;
+  obligatorio?: boolean;
+  children: React.ReactNode;
+}
+
+const Campo: React.FC<CampoProps> = ({ id, label, error, hint, obligatorio = true, children }) => (
+  <div className="form-group">
+    <label className="form-label" htmlFor={id}>
+      {label}
+      {obligatorio && <span style={{ color: 'var(--gp-danger)' }}> *</span>}
+    </label>
+    {children}
+    {error ? (
+      <span className="form-error" id={`${id}-error`} role="alert">
+        {error}
+      </span>
+    ) : (
+      hint && <span className="form-hint">{hint}</span>
+    )}
+  </div>
+);
+
+/** Mensaje de estado para selectores alimentados por catálogos remotos. */
+function EstadoCatalogoAviso<T>({ catalogo, nombre }: { catalogo: CatalogoRemoto<T>; nombre: string }) {
+  if (catalogo.estado === 'loading') {
+    return (
+      <span className="form-hint" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+        <Spinner size={13} /> Cargando {nombre}...
+      </span>
+    );
+  }
+  if (catalogo.estado === 'error' || catalogo.estado === 'empty') {
+    return (
+      <span className="form-error" style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        {catalogo.estado === 'empty' ? `El catálogo de ${nombre} está vacío.` : catalogo.error}
+        <button type="button" className="btn btn-outline" style={{ padding: '3px 8px', fontSize: 12 }} onClick={catalogo.recargar}>
+          <RefreshCw size={12} /> Reintentar
+        </button>
+      </span>
+    );
+  }
+  return null;
+}
 
 /**
- * Pantalla de Registro integrada con los endpoints reales del backend:
- * - Modo A: Asociar credenciales a un clienteId existente (POST /auth/register).
- * - Modo B: Onboarding completo (POST /api/v1/clientes + POST /auth/register).
- * Evita errores 409 Conflict guardando el clienteId apenas se crea el cliente en el Paso 1.
+ * Registro integral de clientes en 5 etapas. Un único envío (POST /api/v1/registro) crea, en una sola
+ * transacción del backend, cliente + domicilio + información laboral + cuenta + saldo + usuario.
  */
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<'existing_client' | 'full_onboarding'>('existing_client');
+  const catalogos = useCatalogosRegistro();
 
-  // Campos de credenciales (/auth/register)
-  const [clienteId, setClienteId] = useState('');
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
+  const [form, setForm] = useState<RegistroForm>(FORMULARIO_VACIO);
+  const [etapa, setEtapa] = useState(1);
+  const [tocados, setTocados] = useState<Set<CampoRegistro>>(new Set());
+  const [etapasIntentadas, setEtapasIntentadas] = useState<Set<number>>(new Set());
+  const [erroresServidor, setErroresServidor] = useState<ErroresRegistro>({});
+  const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [resultado, setResultado] = useState<RegistroClienteResponseDTO | null>(null);
 
-  // Campos de onboarding (/api/v1/clientes)
-  const [nombre, setNombre] = useState('');
-  const [apellidoPaterno, setApellidoPaterno] = useState('');
-  const [apellidoMaterno, setApellidoMaterno] = useState('');
-  const [fechaNacimiento, setFechaNacimiento] = useState('1995-05-15');
-  const [curp, setCurp] = useState('');
-  const [rfc, setRfc] = useState('');
-  const [sexo, setSexo] = useState<'M' | 'F' | 'X'>('F');
-  const [correo, setCorreo] = useState('');
-  const [telefonoMovil, setTelefonoMovil] = useState('');
-  const [calle, setCalle] = useState('');
-  const [numeroExterior, setNumeroExterior] = useState('');
-  const [colonia, setColonia] = useState('');
-  const [municipio, setMunicipio] = useState('');
-  const [estadoDom, setEstadoDom] = useState('');
-  const [codigoPostal, setCodigoPostal] = useState('');
+  const [claves, setClaves] = useState<ClavesState>({ estado: 'pendiente', editadas: false });
+  const [reintentoClaves, setReintentoClaves] = useState(0);
+  const solicitudClaves = useRef(0);
 
-  const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [cp, setCp] = useState<CpState>({ estado: 'inactivo', colonias: [] });
+  const [reintentoCp, setReintentoCp] = useState(0);
+  const cpConsultado = useRef('');
 
-  const generarDatosUnicosDemo = () => {
-    const rand2 = String(Math.floor(10 + Math.random() * 89));
-    const randDigit = String(Math.floor(1 + Math.random() * 8));
-    setNombre('Carlos');
-    setApellidoPaterno('Hernandez');
-    setApellidoMaterno('Lopez');
-    setFechaNacimiento('1995-05-15');
-    setSexo('M');
-    setCurp(`HELC950515HDFRRL${rand2}`);
-    setRfc(`HELC950515A${rand2}`);
-    setCorreo(`carlos.demo.${rand2}${randDigit}@example.com`);
-    setTelefonoMovil(`55123456${rand2}`);
-    setCalle('Avenida Insurgentes');
-    setNumeroExterior('123');
-    setColonia('Del Valle');
-    setMunicipio('Benito Juarez');
-    setEstadoDom('Ciudad de Mexico');
-    setCodigoPostal('03100');
-    setUsername(`carlos_${rand2}${randDigit}`);
-    setPassword('Password123!');
-    setErrorMsg(null);
-  };
+  const ctx: ContextoValidacion = useMemo(
+    () => ({ rangos: catalogos.rangos.datos, colonias: cp.estado === 'encontrado' ? cp.colonias : [] }),
+    [catalogos.rangos.datos, cp.estado, cp.colonias]
+  );
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setSuccessMsg(null);
+  const actualizar = useCallback((campo: CampoRegistro, valor: string) => {
+    setForm((f) => ({ ...f, [campo]: valor }));
+    setTocados((t) => (t.has(campo) ? t : new Set(t).add(campo)));
+    setErroresServidor((e) => {
+      if (!e[campo]) return e;
+      const copia = { ...e };
+      delete copia[campo];
+      return copia;
+    });
+  }, []);
 
-    if (username.trim().length < 4) {
-      setErrorMsg('El nombre de usuario debe tener entre 4 y 50 caracteres.');
+  const marcarTocado = (campo: CampoRegistro) =>
+    setTocados((t) => (t.has(campo) ? t : new Set(t).add(campo)));
+
+  // ───────────── CURP y RFC: se calculan solo con datos válidos y se invalidan si cambia un dato de origen ─────────────
+  const firma = firmaDatosClave(form);
+  const origenValido = datosClaveValidos(form, ctx);
+
+  useEffect(() => {
+    const id = ++solicitudClaves.current;
+    setForm((f) => (f.curp || f.rfc ? { ...f, curp: '', rfc: '' } : f));
+    if (!origenValido) {
+      setClaves({ estado: 'pendiente', editadas: false });
       return;
     }
-    if (password.length < 6) {
-      setErrorMsg('La contraseña debe tener al menos 6 caracteres.');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      let targetClienteId = Number(clienteId);
-
-      if (mode === 'full_onboarding') {
-        const clientePayload: ClienteRequestDTO = {
-          nombre: nombre.trim(),
-          apellidoPaterno: apellidoPaterno.trim(),
-          apellidoMaterno: apellidoMaterno.trim(),
-          fechaNacimiento,
-          curp: curp.trim().toUpperCase(),
-          rfc: rfc.trim().toUpperCase(),
-          sexo,
-          nacionalidad: 'MEXICANA',
-          estadoCivil: 'SOLTERA',
-          correo: correo.trim(),
-          telefonoMovil: telefonoMovil.trim(),
-          domicilio: {
-            calle: calle.trim(),
-            numeroExterior: numeroExterior.trim(),
-            colonia: colonia.trim(),
-            municipio: municipio.trim(),
-            estado: estadoDom.trim(),
-            codigoPostal: codigoPostal.trim(),
-            pais: 'MEXICO',
-          },
-        };
-        const nuevoCliente = await authService.registrarCliente(clientePayload);
-        targetClienteId = nuevoCliente.id;
-        // Guardamos el clienteId creado y pasamos a modo 'existing_client' para que si falla
-        // el registro de usuario no se vuelva a enviar POST /api/v1/clientes (evitando 409 Conflict).
-        setClienteId(String(nuevoCliente.id));
-        setMode('existing_client');
-      } else {
-        if (!targetClienteId || targetClienteId <= 0) {
-          setErrorMsg('Ingrese un ID de cliente válido mayor a cero.');
-          setLoading(false);
-          return;
-        }
+    setClaves({ estado: 'calculando', editadas: false });
+    const temporizador = window.setTimeout(async () => {
+      try {
+        const r = await registroService.calcularClaves(aSolicitudClaves(form));
+        if (id !== solicitudClaves.current) return;
+        setForm((f) => ({ ...f, curp: r.curp, rfc: r.rfc }));
+        setClaves({
+          estado: 'calculada',
+          curpCalculada: r.curp,
+          rfcCalculado: r.rfc,
+          advertencia: r.advertencia,
+          editadas: false,
+        });
+      } catch (err) {
+        if (id !== solicitudClaves.current) return;
+        setClaves({
+          estado: 'error',
+          editadas: false,
+          error: err instanceof Error ? err.message : 'No fue posible calcular la CURP y el RFC.',
+        });
       }
+    }, 450);
+    return () => window.clearTimeout(temporizador);
+    // form se lee dentro del temporizador; la firma ya resume los datos de origen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firma, origenValido, reintentoClaves]);
 
-      const usuarioCreado = await authService.registrarUsuario({
-        clienteId: targetClienteId,
-        username: username.trim(),
-        password,
+  // ───────────── Código postal: consulta automática a SEPOMEX al completar 5 dígitos ─────────────
+  useEffect(() => {
+    const codigo = form.codigoPostal;
+    if (cpConsultado.current === codigo) return;
+    cpConsultado.current = codigo;
+    setForm((f) => ({ ...f, estado: '', municipio: '', ciudad: '', localidad: '', colonia: '' }));
+    if (!/^\d{5}$/.test(codigo)) {
+      setCp({ estado: 'inactivo', colonias: [] });
+      return;
+    }
+    setCp({ estado: 'consultando', colonias: [] });
+    registroService
+      .consultarCodigoPostal(codigo)
+      .then((r) => {
+        if (cpConsultado.current !== codigo) return;
+        const colonias = r.colonias.map((c) => c.nombre);
+        setForm((f) => ({
+          ...f,
+          estado: r.estado,
+          municipio: r.municipio,
+          ciudad: r.ciudad || '',
+          localidad: r.ciudad || '',
+          colonia: colonias.length === 1 ? colonias[0] : '',
+        }));
+        setCp({ estado: 'encontrado', colonias, fuente: r.fuente });
+      })
+      .catch((err: unknown) => {
+        if (cpConsultado.current !== codigo) return;
+        const mensaje = err instanceof Error ? err.message : 'No fue posible consultar el código postal.';
+        if (err instanceof ApiError && err.status === 404) {
+          setCp({ estado: 'no_existe', colonias: [], mensaje });
+        } else {
+          setCp({ estado: 'manual', colonias: [], mensaje });
+        }
       });
+  }, [form.codigoPostal, reintentoCp]);
 
-      setSuccessMsg(
-        `Usuario "${usuarioCreado.username}" registrado exitosamente para el cliente #${usuarioCreado.clienteId}. Redirigiendo al inicio de sesión...`
-      );
-      setTimeout(() => {
-        navigate('/login');
-      }, 2200);
-    } catch (err) {
-      const rawMsg =
-        err instanceof Error ? err.message : 'No fue posible completar el registro en el servidor.';
-      setErrorMsg(
-        rawMsg.includes('ya está registrado') || rawMsg.includes('duplicad')
-          ? `${rawMsg} (Error 409: la CURP, RFC, correo o usuario ya existe en la base de datos. Si el cliente ya fue creado, usa la pestaña "Tengo ID de Cliente" o inicia sesión con el usuario de prueba "lizet").`
-          : rawMsg
-      );
-    } finally {
-      setLoading(false);
+  const reintentarCp = () => {
+    cpConsultado.current = '';
+    setReintentoCp((n) => n + 1);
+  };
+
+  // ───────────── Errores visibles por campo ─────────────
+  const errorExtra = (campo: CampoRegistro): string | undefined => {
+    if (campo === 'codigoPostal' && cp.estado === 'no_existe') return cp.mensaje;
+    if (campo === 'curp' && claves.estado === 'error') return claves.error;
+    if (claves.editadas && claves.curpCalculada && campo === 'curp' && form.curp.length === 18
+      && form.curp.slice(0, 16) !== claves.curpCalculada.slice(0, 16)) {
+      return 'Solo puedes modificar las posiciones 17 y 18 (homoclave y dígito asignados por RENAPO).';
+    }
+    if (claves.editadas && claves.rfcCalculado && campo === 'rfc' && form.rfc.length === 13
+      && form.rfc.slice(0, 10) !== claves.rfcCalculado.slice(0, 10)) {
+      return 'Solo puedes modificar la homoclave del RFC (últimos 3 caracteres).';
+    }
+    return undefined;
+  };
+
+  const errorDe = (campo: CampoRegistro): string | undefined => {
+    if (erroresServidor[campo]) return erroresServidor[campo];
+    const visible = tocados.has(campo) || etapasIntentadas.has(etapaDeCampo(campo));
+    if (!visible) return undefined;
+    return errorExtra(campo) ?? validarCampo(campo, form, ctx);
+  };
+
+  const erroresEtapa = (num: number): ErroresRegistro => {
+    const errores = validarEtapa(num, form, ctx);
+    for (const campo of CAMPOS_POR_ETAPA[num] ?? []) {
+      const extra = errorExtra(campo);
+      if (extra && !errores[campo]) errores[campo] = extra;
+    }
+    return errores;
+  };
+
+  const consultaEnCurso = (num: number) =>
+    (num === 1 && claves.estado === 'calculando') || (num === 2 && cp.estado === 'consultando');
+  const consultasIndispensablesEnCurso = claves.estado === 'calculando' || cp.estado === 'consultando';
+
+  const enfocarPrimerError = (errores: ErroresRegistro) => {
+    const primero = Object.keys(errores)[0];
+    if (primero) {
+      window.setTimeout(() => document.getElementById(primero)?.focus(), 0);
     }
   };
+
+  const continuar = () => {
+    setEtapasIntentadas((s) => new Set(s).add(etapa));
+    if (consultaEnCurso(etapa)) return;
+    const errores = erroresEtapa(etapa);
+    if (etapa === 1 && claves.estado !== 'calculada' && !errores.curp) {
+      errores.curp = 'La CURP y el RFC deben calcularse antes de continuar.';
+    }
+    if (Object.keys(errores).length > 0) {
+      enfocarPrimerError(errores);
+      return;
+    }
+    setEtapa((e) => Math.min(e + 1, 5));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const regresar = () => {
+    setEtapa((e) => Math.max(e - 1, 1));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const profesionSeleccionada = catalogos.profesiones.datos.find((p) => p.clave === form.profesionClave);
+  const rangoSeleccionado = catalogos.rangos.datos.find((r) => r.clave === form.rangoSalarialClave);
+  const entidadSeleccionada = catalogos.entidades.datos.find((e) => e.clave === form.entidadNacimiento);
+
+  const enviar = async () => {
+    if (enviando || consultasIndispensablesEnCurso) return;
+    setErrorGeneral(null);
+    for (const num of [1, 2, 3, 4]) {
+      const errores = erroresEtapa(num);
+      if (Object.keys(errores).length > 0 || (num === 1 && claves.estado !== 'calculada')) {
+        setEtapasIntentadas(new Set([1, 2, 3, 4]));
+        setEtapa(num);
+        setErrorGeneral('Hay datos pendientes de corregir. Revisa los campos marcados en rojo.');
+        enfocarPrimerError(errores);
+        return;
+      }
+    }
+    setEnviando(true);
+    try {
+      const r = await registroService.registrar(
+        construirSolicitudRegistro(form, profesionSeleccionada?.nombre ?? '')
+      );
+      setResultado(r);
+    } catch (err) {
+      const mensaje = err instanceof Error ? err.message : 'No fue posible completar el registro.';
+      const errores = erroresDesdeBackend(mensaje);
+      setErroresServidor(errores);
+      const campos = Object.keys(errores) as CampoRegistro[];
+      if (campos.length > 0) {
+        setEtapa(etapaDeCampo(campos[0]));
+        setErrorGeneral(
+          mensaje.startsWith('Datos no validos')
+            ? 'El servidor rechazó algunos datos. Revisa los campos marcados en rojo.'
+            : mensaje
+        );
+        enfocarPrimerError(errores);
+      } else {
+        setErrorGeneral(mensaje);
+      }
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const claseInput = (campo: CampoRegistro, base = 'form-input') => `${base}${errorDe(campo) ? ' input-error' : ''}`;
+  const aria = (campo: CampoRegistro) => ({
+    id: campo,
+    name: campo,
+    'aria-invalid': Boolean(errorDe(campo)),
+    'aria-describedby': errorDe(campo) ? `${campo}-error` : undefined,
+    onBlur: () => marcarTocado(campo),
+  });
+
+  const textoInput = (campo: CampoRegistro, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <input
+      type="text"
+      className={claseInput(campo)}
+      value={form[campo]}
+      onChange={(e) => actualizar(campo, e.target.value)}
+      {...aria(campo)}
+      {...extra}
+    />
+  );
+
+  // ───────────── Pantalla de éxito ─────────────
+  if (resultado) {
+    return (
+      <div style={{ minHeight: '100vh', padding: '40px 16px', backgroundColor: 'var(--gp-bg)' }}>
+        <div className="gp-card" style={{ maxWidth: 640, margin: '0 auto', padding: 32, textAlign: 'center' }}>
+          <CheckCircle2 size={52} color="var(--gp-success)" style={{ margin: '0 auto 12px' }} />
+          <h1 style={{ fontSize: 23, fontWeight: 800, marginBottom: 8 }}>¡Registro completado!</h1>
+          <p style={{ color: 'var(--gp-text-secondary)', marginBottom: 20 }}>{resultado.mensaje}</p>
+          <div className="resumen-seccion" style={{ textAlign: 'left' }}>
+            <dl>
+              <dt>Usuario</dt>
+              <dd>{resultado.username}</dd>
+              <dt>Correo para iniciar sesión</dt>
+              <dd>{form.correo.trim().toLowerCase()}</dd>
+              <dt>Número de cuenta</dt>
+              <dd>{resultado.numeroCuenta ?? '—'}</dd>
+              <dt>Saldo inicial</dt>
+              <dd>{formatCurrency(resultado.saldoInicial ?? null, resultado.moneda || 'MXN')}</dd>
+              <dt>CURP</dt>
+              <dd>{resultado.curp}</dd>
+              <dt>RFC</dt>
+              <dd>{resultado.rfc}</dd>
+            </dl>
+          </div>
+          {!resultado.clavesValidadasOficialmente && (
+            <div className="alert alert-warning" style={{ textAlign: 'left' }}>
+              <ShieldAlert size={18} style={{ flexShrink: 0 }} />
+              <div>
+                La CURP y el RFC registrados fueron calculados por algoritmo y no han sido validados por RENAPO ni por el SAT.
+              </div>
+            </div>
+          )}
+          <button type="button" className="btn btn-primary" style={{ width: '100%', padding: 12 }} onClick={() => navigate('/login')}>
+            Iniciar sesión
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const progreso = ((etapa - 1) / (ETAPAS_REGISTRO.length - 1)) * 100;
 
   return (
-    <div style={{ minHeight: '100vh', padding: '40px 20px', backgroundColor: 'var(--gp-bg)' }}>
-      <div className="gp-card" style={{ maxWidth: 680, margin: '0 auto', padding: '32px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-          <Link to="/login" className="btn btn-outline" style={{ padding: '7px 12px', fontSize: 13 }}>
-            <ArrowLeft size={15} />
-            <span>Volver al Login</span>
-          </Link>
-          <span className="badge badge-info">API Onboarding &amp; Auth</span>
-        </div>
-
-        <h1 style={{ fontSize: 23, fontWeight: 800, marginBottom: 6 }}>
-          Registro de Cuenta en GESTO PAGO
-        </h1>
-        <p style={{ fontSize: 13.5, color: 'var(--gp-text-secondary)', marginBottom: 20 }}>
-          Puedes asociar un usuario a un ID de cliente existente (<code>POST /auth/register</code>) o
-          dar de alta un nuevo cliente bancario con cuenta y saldo inicial (<code>POST /api/v1/clientes</code>).
+    <div style={{ minHeight: '100vh', padding: '32px 16px', backgroundColor: 'var(--gp-bg)' }}>
+      <div className="gp-card" style={{ maxWidth: 820, margin: '0 auto', padding: '28px clamp(16px, 4vw, 32px)' }}>
+        <h1 style={{ fontSize: 23, fontWeight: 800, marginBottom: 4 }}>Registro de cliente GESTO PAGO</h1>
+        <p style={{ fontSize: 13.5, color: 'var(--gp-text-secondary)', marginBottom: 18 }}>
+          Completa las 5 etapas. Al confirmar se crean tu cliente, domicilio, información laboral, cuenta con saldo
+          inicial y usuario en un solo paso.
         </p>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginBottom: 22 }}>
-          <button
-            type="button"
-            className={`btn ${mode === 'existing_client' ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => setMode('existing_client')}
-          >
-            Tengo ID de Cliente
-          </button>
-          <button
-            type="button"
-            className={`btn ${mode === 'full_onboarding' ? 'btn-primary' : 'btn-outline'}`}
-            onClick={() => setMode('full_onboarding')}
-          >
-            Alta de Nuevo Cliente + Usuario
-          </button>
-          {mode === 'full_onboarding' && (
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={generarDatosUnicosDemo}
-              style={{ marginLeft: 'auto' }}
+        <div className="stepper" aria-label="Etapas del registro">
+          {ETAPAS_REGISTRO.map((s) => (
+            <div
+              key={s.num}
+              className={`step-item ${etapa === s.num ? 'active' : ''} ${etapa > s.num ? 'completed' : ''}`}
+              aria-current={etapa === s.num ? 'step' : undefined}
             >
-              <Sparkles size={15} />
-              <span>Autocompletar Datos Únicos</span>
-            </button>
-          )}
+              <div className="step-circle">{etapa > s.num ? '✓' : s.num}</div>
+              <span className="step-label">{s.titulo}</span>
+            </div>
+          ))}
+        </div>
+        <div
+          className="registro-progress"
+          role="progressbar"
+          aria-valuemin={1}
+          aria-valuemax={5}
+          aria-valuenow={etapa}
+          aria-label={`Etapa ${etapa} de 5`}
+        >
+          <span style={{ width: `${progreso}%` }} />
         </div>
 
-        {errorMsg && (
-          <div className="alert alert-error">
+        {errorGeneral && (
+          <div className="alert alert-error" role="alert">
             <AlertCircle size={18} style={{ flexShrink: 0 }} />
-            <div>{errorMsg}</div>
+            <div>{errorGeneral}</div>
           </div>
         )}
 
-        {successMsg && (
-          <div className="alert alert-success">
-            <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
-            <div>{successMsg}</div>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit}>
-          {mode === 'existing_client' ? (
-            <div className="form-group">
-              <label className="form-label">ID del Cliente Bancario (clienteId)</label>
-              <input
-                type="number"
-                className="form-input"
-                placeholder="Ej. 1"
-                value={clienteId}
-                onChange={(e) => setClienteId(e.target.value)}
-                required
-              />
-              <span className="form-hint">
-                Si ya creaste el cliente con <code>POST /api/v1/clientes</code>, ingresa aquí su ID
-                numérico para asignarle usuario y contraseña sin duplicar el cliente.
-              </span>
-            </div>
-          ) : (
-            <div style={{ marginBottom: 20 }}>
-              <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 12, color: 'var(--gp-navy)' }}>
-                1. Datos Personales y Fiscales (CURP, RFC y Correo deben ser únicos)
-              </h3>
-              <div className="grid-3">
-                <div className="form-group">
-                  <label className="form-label">Nombre</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={nombre}
-                    onChange={(e) => setNombre(e.target.value)}
-                    placeholder="María"
-                    required
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Apellido Paterno</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={apellidoPaterno}
-                    onChange={(e) => setApellidoPaterno(e.target.value)}
-                    placeholder="García"
-                    required
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Apellido Materno</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={apellidoMaterno}
-                    onChange={(e) => setApellidoMaterno(e.target.value)}
-                    placeholder="López"
-                    required
-                  />
-                </div>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (etapa < 5) continuar();
+            else void enviar();
+          }}
+        >
+          {/* ───────────── ETAPA 1: DATOS PERSONALES, CURP Y RFC ───────────── */}
+          {etapa === 1 && (
+            <section aria-labelledby="titulo-etapa-1">
+              <h2 id="titulo-etapa-1" style={{ fontSize: 16, fontWeight: 700, marginBottom: 12, color: 'var(--gp-navy)' }}>
+                1. Datos personales
+              </h2>
+              <div className="grid-2">
+                <Campo id="nombre" label="Nombre" error={errorDe('nombre')} hint="3 a 62 letras">
+                  {textoInput('nombre', { autoComplete: 'given-name', maxLength: 62 })}
+                </Campo>
+                <Campo id="segundoNombre" label="Segundo nombre" obligatorio={false} error={errorDe('segundoNombre')} hint="Opcional">
+                  {textoInput('segundoNombre', { maxLength: 62 })}
+                </Campo>
+                <Campo id="apellidoPaterno" label="Primer apellido" error={errorDe('apellidoPaterno')}>
+                  {textoInput('apellidoPaterno', { autoComplete: 'family-name', maxLength: 62 })}
+                </Campo>
+                <Campo id="apellidoMaterno" label="Segundo apellido" error={errorDe('apellidoMaterno')}>
+                  {textoInput('apellidoMaterno', { maxLength: 62 })}
+                </Campo>
               </div>
-
               <div className="grid-3">
-                <div className="form-group">
-                  <label className="form-label">Fecha de Nacimiento</label>
+                <Campo id="fechaNacimiento" label="Fecha de nacimiento" error={errorDe('fechaNacimiento')}>
                   <input
                     type="date"
-                    className="form-input"
-                    value={fechaNacimiento}
-                    onChange={(e) => setFechaNacimiento(e.target.value)}
-                    required
+                    className={claseInput('fechaNacimiento')}
+                    value={form.fechaNacimiento}
+                    max={new Date().toISOString().slice(0, 10)}
+                    onChange={(e) => actualizar('fechaNacimiento', e.target.value)}
+                    {...aria('fechaNacimiento')}
                   />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Sexo</label>
+                </Campo>
+                <Campo id="sexo" label="Sexo" error={errorDe('sexo')}>
                   <select
-                    className="form-select"
-                    value={sexo}
-                    onChange={(e) => setSexo(e.target.value as 'M' | 'F' | 'X')}
+                    className={claseInput('sexo', 'form-select')}
+                    value={form.sexo}
+                    onChange={(e) => actualizar('sexo', e.target.value)}
+                    {...aria('sexo')}
                   >
-                    <option value="F">Femenino (F)</option>
-                    <option value="M">Masculino (M)</option>
-                    <option value="X">Otro (X)</option>
+                    <option value="">Selecciona...</option>
+                    <option value="F">Mujer</option>
+                    <option value="M">Hombre</option>
+                    <option value="X">No binario (X)</option>
                   </select>
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Teléfono Móvil (10 dígitos)</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    maxLength={10}
-                    value={telefonoMovil}
-                    onChange={(e) => setTelefonoMovil(e.target.value)}
-                    placeholder="5512345678"
-                    required
-                  />
-                </div>
+                </Campo>
+                <Campo
+                  id="entidadNacimiento"
+                  label="Entidad de nacimiento"
+                  error={errorDe('entidadNacimiento')}
+                  hint={<EstadoCatalogoAviso catalogo={catalogos.entidades} nombre="entidades" />}
+                >
+                  <select
+                    className={claseInput('entidadNacimiento', 'form-select')}
+                    value={form.entidadNacimiento}
+                    disabled={catalogos.entidades.estado !== 'success'}
+                    onChange={(e) => actualizar('entidadNacimiento', e.target.value)}
+                    {...aria('entidadNacimiento')}
+                  >
+                    <option value="">Selecciona...</option>
+                    {catalogos.entidades.datos.map((e) => (
+                      <option key={e.clave} value={e.clave}>
+                        {e.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </Campo>
+              </div>
+              <div className="grid-3">
+                <Campo
+                  id="estadoCivil"
+                  label="Estado civil"
+                  error={errorDe('estadoCivil')}
+                  hint={<EstadoCatalogoAviso catalogo={catalogos.estadosCiviles} nombre="estados civiles" />}
+                >
+                  <select
+                    className={claseInput('estadoCivil', 'form-select')}
+                    value={form.estadoCivil}
+                    disabled={catalogos.estadosCiviles.estado !== 'success'}
+                    onChange={(e) => actualizar('estadoCivil', e.target.value)}
+                    {...aria('estadoCivil')}
+                  >
+                    <option value="">Selecciona...</option>
+                    {catalogos.estadosCiviles.datos.map((e) => (
+                      <option key={e.id} value={e.descripcion}>
+                        {e.descripcion}
+                      </option>
+                    ))}
+                  </select>
+                </Campo>
+                <Campo id="correo" label="Correo electrónico" error={errorDe('correo')} hint="Con él iniciarás sesión">
+                  {textoInput('correo', { type: 'email', autoComplete: 'email', maxLength: 100 })}
+                </Campo>
+                <Campo id="telefonoMovil" label="Teléfono móvil" error={errorDe('telefonoMovil')} hint="10 dígitos">
+                  {textoInput('telefonoMovil', { inputMode: 'numeric', maxLength: 10, autoComplete: 'tel-national' })}
+                </Campo>
               </div>
 
-              <div className="grid-3">
-                <div className="form-group">
-                  <label className="form-label">CURP (18 caracteres)</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    maxLength={18}
-                    value={curp}
-                    onChange={(e) => setCurp(e.target.value.toUpperCase())}
-                    placeholder="GODE900115MDFRRL09"
-                    required
-                  />
+              <h3 style={{ fontSize: 15, fontWeight: 700, margin: '6px 0 10px', color: 'var(--gp-navy)' }}>CURP y RFC</h3>
+              {claves.estado === 'pendiente' && (
+                <p className="form-hint" style={{ marginBottom: 12 }}>
+                  Se calcularán automáticamente cuando nombre, apellidos, fecha de nacimiento, sexo y entidad de nacimiento
+                  sean válidos.
+                </p>
+              )}
+              {claves.estado === 'calculando' && (
+                <p className="form-hint" style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+                  <Spinner /> Calculando CURP y RFC...
+                </p>
+              )}
+              {claves.estado === 'error' && (
+                <div className="alert alert-error">
+                  <AlertCircle size={18} style={{ flexShrink: 0 }} />
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {claves.error}
+                    <button type="button" className="btn btn-outline" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => setReintentoClaves((n) => n + 1)}>
+                      <RefreshCw size={12} /> Reintentar
+                    </button>
+                  </div>
                 </div>
-                <div className="form-group">
-                  <label className="form-label">RFC (13 caracteres)</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    maxLength={13}
-                    value={rfc}
-                    onChange={(e) => setRfc(e.target.value.toUpperCase())}
-                    placeholder="GODE9001151A2"
-                    required
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Correo Electrónico (donde llegará el 2FA)</label>
-                  <input
-                    type="email"
-                    className="form-input"
-                    value={correo}
-                    onChange={(e) => setCorreo(e.target.value)}
-                    placeholder="tu_correo@ejemplo.com"
-                    required
-                  />
-                </div>
+              )}
+              <div className="grid-2">
+                <Campo id="curp" label="CURP" error={errorDe('curp')}>
+                  {textoInput('curp', {
+                    readOnly: !claves.editadas,
+                    maxLength: 18,
+                    style: { textTransform: 'uppercase', fontFamily: 'monospace', letterSpacing: 1 },
+                    onChange: (e) => actualizar('curp', e.target.value.toUpperCase()),
+                  })}
+                </Campo>
+                <Campo id="rfc" label="RFC" error={errorDe('rfc')}>
+                  {textoInput('rfc', {
+                    readOnly: !claves.editadas,
+                    maxLength: 13,
+                    style: { textTransform: 'uppercase', fontFamily: 'monospace', letterSpacing: 1 },
+                    onChange: (e) => actualizar('rfc', e.target.value.toUpperCase()),
+                  })}
+                </Campo>
               </div>
-
-              <h3 style={{ fontSize: 15, fontWeight: 700, margin: '10px 0 12px', color: 'var(--gp-navy)' }}>
-                2. Domicilio
-              </h3>
-              <div className="grid-3">
-                <div className="form-group">
-                  <label className="form-label">Calle</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={calle}
-                    onChange={(e) => setCalle(e.target.value)}
-                    placeholder="Av. Insurgentes"
-                    required
-                  />
+              {claves.estado === 'calculada' && (
+                <div className="alert alert-warning">
+                  <ShieldAlert size={18} style={{ flexShrink: 0 }} />
+                  <div>
+                    <span className="badge badge-warning" style={{ marginRight: 8 }}>
+                      {claves.editadas ? 'MODIFICADA POR EL USUARIO · NO VALIDADA' : 'CALCULADA POR ALGORITMO · NO OFICIAL'}
+                    </span>
+                    {claves.advertencia} No existe una conexión con un servicio oficial de RENAPO o del SAT, por lo que
+                    estas claves nunca se presentan como validadas.
+                    {!claves.editadas && (
+                      <div style={{ marginTop: 8 }}>
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          style={{ padding: '4px 10px', fontSize: 12 }}
+                          onClick={() => setClaves((c) => ({ ...c, editadas: true }))}
+                        >
+                          <Pencil size={12} /> Mi homoclave oficial es distinta
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
-                <div className="form-group">
-                  <label className="form-label">Número Exterior</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={numeroExterior}
-                    onChange={(e) => setNumeroExterior(e.target.value)}
-                    placeholder="123"
-                    required
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Código Postal (5 dígitos)</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    maxLength={5}
-                    value={codigoPostal}
-                    onChange={(e) => setCodigoPostal(e.target.value)}
-                    placeholder="03100"
-                    required
-                  />
-                </div>
-              </div>
-              <div className="grid-3">
-                <div className="form-group">
-                  <label className="form-label">Colonia</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={colonia}
-                    onChange={(e) => setColonia(e.target.value)}
-                    placeholder="Del Valle"
-                    required
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Municipio / Alcaldía</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={municipio}
-                    onChange={(e) => setMunicipio(e.target.value)}
-                    placeholder="Benito Juárez"
-                    required
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Estado</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={estadoDom}
-                    onChange={(e) => setEstadoDom(e.target.value)}
-                    placeholder="Ciudad de México"
-                    required
-                  />
-                </div>
-              </div>
-            </div>
+              )}
+            </section>
           )}
 
-          <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 12, color: 'var(--gp-navy)' }}>
-            Credenciales de Acceso
-          </h3>
-          <div className="grid-2">
-            <div className="form-group">
-              <label className="form-label">Usuario (4 a 50 caracteres)</label>
-              <input
-                type="text"
-                className="form-input"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="usuario_nuevo"
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Contraseña (mín. 6 caracteres)</label>
-              <input
-                type="password"
-                className="form-input"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                required
-              />
-            </div>
-          </div>
+          {/* ───────────── ETAPA 2: DOMICILIO ───────────── */}
+          {etapa === 2 && (
+            <section aria-labelledby="titulo-etapa-2">
+              <h2 id="titulo-etapa-2" style={{ fontSize: 16, fontWeight: 700, marginBottom: 12, color: 'var(--gp-navy)' }}>
+                2. Domicilio
+              </h2>
+              <div className="grid-3">
+                <Campo
+                  id="codigoPostal"
+                  label="Código postal"
+                  error={errorDe('codigoPostal')}
+                  hint={cp.estado === 'encontrado' ? `Fuente: ${cp.fuente}` : '5 dígitos; se consulta automáticamente'}
+                >
+                  <div className="input-with-status">
+                    {textoInput('codigoPostal', {
+                      inputMode: 'numeric',
+                      maxLength: 5,
+                      autoComplete: 'postal-code',
+                      onChange: (e) => actualizar('codigoPostal', e.target.value.replace(/\D/g, '').slice(0, 5)),
+                    })}
+                    {cp.estado === 'consultando' && (
+                      <span className="input-status" aria-label="Consultando código postal">
+                        <Spinner />
+                      </span>
+                    )}
+                  </div>
+                </Campo>
+                <Campo id="estado" label="Estado" error={errorDe('estado')}>
+                  {textoInput('estado', { readOnly: cp.estado !== 'manual' })}
+                </Campo>
+                <Campo id="municipio" label="Municipio o alcaldía" error={errorDe('municipio')}>
+                  {textoInput('municipio', { readOnly: cp.estado !== 'manual' })}
+                </Campo>
+              </div>
+              {cp.estado === 'consultando' && (
+                <p className="form-hint" style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+                  <Spinner /> Consultando el catálogo de códigos postales de SEPOMEX...
+                </p>
+              )}
+              {cp.estado === 'manual' && (
+                <div className="alert alert-warning">
+                  <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                    No fue posible consultar el código postal: {cp.mensaje}
+                    {cp.mensaje?.toLowerCase().includes('manualmente') ? '' : ' Puedes capturar el domicilio manualmente.'}
+                    <button type="button" className="btn btn-outline" style={{ padding: '4px 10px', fontSize: 12 }} onClick={reintentarCp}>
+                      <RefreshCw size={12} /> Reintentar consulta
+                    </button>
+                  </div>
+                </div>
+              )}
+              <div className="grid-3">
+                <Campo id="colonia" label="Colonia" error={errorDe('colonia')}
+                  hint={cp.estado === 'encontrado' && cp.colonias.length > 1 ? `${cp.colonias.length} colonias para este CP` : undefined}>
+                  {cp.estado === 'encontrado' && cp.colonias.length > 1 ? (
+                    <select
+                      className={claseInput('colonia', 'form-select')}
+                      value={form.colonia}
+                      onChange={(e) => actualizar('colonia', e.target.value)}
+                      {...aria('colonia')}
+                    >
+                      <option value="">Selecciona tu colonia...</option>
+                      {cp.colonias.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    textoInput('colonia', { readOnly: cp.estado !== 'manual' })
+                  )}
+                </Campo>
+                <Campo id="ciudad" label="Ciudad" obligatorio={false} error={errorDe('ciudad')}>
+                  {textoInput('ciudad', { readOnly: cp.estado !== 'manual' })}
+                </Campo>
+                <Campo id="localidad" label="Localidad" obligatorio={false} error={errorDe('localidad')}
+                  hint="SEPOMEX no publica localidad; se propone la ciudad y puedes ajustarla">
+                  {textoInput('localidad', { maxLength: 255 })}
+                </Campo>
+              </div>
+              <div className="grid-3">
+                <Campo id="calle" label="Calle" error={errorDe('calle')}>
+                  {textoInput('calle', { autoComplete: 'address-line1', maxLength: 255 })}
+                </Campo>
+                <Campo id="numeroExterior" label="Número exterior" error={errorDe('numeroExterior')}>
+                  {textoInput('numeroExterior', { maxLength: 20 })}
+                </Campo>
+                <Campo id="numeroInterior" label="Número interior" obligatorio={false} error={errorDe('numeroInterior')} hint="Opcional">
+                  {textoInput('numeroInterior', { maxLength: 20 })}
+                </Campo>
+              </div>
+            </section>
+          )}
 
-          <button
-            type="submit"
-            className="btn btn-primary"
-            style={{ width: '100%', padding: '12px', marginTop: 10 }}
-            disabled={loading}
-          >
-            <UserPlus size={17} />
-            <span>{loading ? 'Procesando registro en API...' : 'Completar Registro'}</span>
-          </button>
+          {/* ───────────── ETAPA 3: INFORMACIÓN LABORAL Y FINANCIERA ───────────── */}
+          {etapa === 3 && (
+            <section aria-labelledby="titulo-etapa-3">
+              <h2 id="titulo-etapa-3" style={{ fontSize: 16, fontWeight: 700, marginBottom: 12, color: 'var(--gp-navy)' }}>
+                3. Información laboral y financiera
+              </h2>
+              <Campo
+                id="profesionClave"
+                label="Profesión u ocupación"
+                error={errorDe('profesionClave')}
+                hint={
+                  catalogos.profesiones.estado === 'success' ? (
+                    'Catálogo INEGI · Sistema Nacional de Clasificación de Ocupaciones (SINCO) 2019'
+                  ) : (
+                    <EstadoCatalogoAviso catalogo={catalogos.profesiones} nombre="profesiones" />
+                  )
+                }
+              >
+                <select
+                  className={claseInput('profesionClave', 'form-select')}
+                  value={form.profesionClave}
+                  disabled={catalogos.profesiones.estado !== 'success'}
+                  onChange={(e) => actualizar('profesionClave', e.target.value)}
+                  {...aria('profesionClave')}
+                >
+                  <option value="">{catalogos.profesiones.estado === 'loading' ? 'Cargando...' : 'Selecciona...'}</option>
+                  {Array.from(new Set(catalogos.profesiones.datos.map((p) => p.divisionNombre))).map((division) => (
+                    <optgroup key={division} label={division}>
+                      {catalogos.profesiones.datos
+                        .filter((p) => p.divisionNombre === division)
+                        .map((p) => (
+                          <option key={p.clave} value={p.clave}>
+                            {p.nombre}
+                          </option>
+                        ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </Campo>
+              <div className="grid-3">
+                <Campo id="empresa" label="Empresa o lugar de trabajo" error={errorDe('empresa')}>
+                  {textoInput('empresa', { maxLength: 100, autoComplete: 'organization' })}
+                </Campo>
+                <Campo
+                  id="rangoSalarialClave"
+                  label="Rango salarial mensual"
+                  error={errorDe('rangoSalarialClave')}
+                  hint={<EstadoCatalogoAviso catalogo={catalogos.rangos} nombre="rangos salariales" />}
+                >
+                  <select
+                    className={claseInput('rangoSalarialClave', 'form-select')}
+                    value={form.rangoSalarialClave}
+                    disabled={catalogos.rangos.estado !== 'success'}
+                    onChange={(e) => actualizar('rangoSalarialClave', e.target.value)}
+                    {...aria('rangoSalarialClave')}
+                  >
+                    <option value="">Selecciona...</option>
+                    {catalogos.rangos.datos.map((r) => (
+                      <option key={r.clave} value={r.clave}>
+                        {r.descripcion}
+                      </option>
+                    ))}
+                  </select>
+                </Campo>
+                <Campo id="ingresoMensual" label="Ingreso mensual (MXN)" error={errorDe('ingresoMensual')} hint="Debe estar dentro del rango elegido">
+                  {textoInput('ingresoMensual', {
+                    inputMode: 'decimal',
+                    onChange: (e) => actualizar('ingresoMensual', e.target.value.replace(/[^\d.]/g, '')),
+                  })}
+                </Campo>
+              </div>
+            </section>
+          )}
+
+          {/* ───────────── ETAPA 4: CREDENCIALES ───────────── */}
+          {etapa === 4 && (
+            <section aria-labelledby="titulo-etapa-4">
+              <h2 id="titulo-etapa-4" style={{ fontSize: 16, fontWeight: 700, marginBottom: 12, color: 'var(--gp-navy)' }}>
+                4. Credenciales de acceso
+              </h2>
+              <Campo id="username" label="Nombre de usuario" error={errorDe('username')} hint="4 a 50 caracteres, sin espacios">
+                {textoInput('username', { maxLength: 50, autoComplete: 'username' })}
+              </Campo>
+              <div className="grid-2">
+                <Campo id="password" label="Contraseña" error={errorDe('password')} hint="Mínimo 6 caracteres">
+                  {textoInput('password', { type: 'password', maxLength: 100, autoComplete: 'new-password' })}
+                </Campo>
+                <Campo id="confirmacionPassword" label="Confirmar contraseña" error={errorDe('confirmacionPassword')}>
+                  {textoInput('confirmacionPassword', { type: 'password', maxLength: 100, autoComplete: 'new-password' })}
+                </Campo>
+              </div>
+            </section>
+          )}
+
+          {/* ───────────── ETAPA 5: RESUMEN Y CONFIRMACIÓN ───────────── */}
+          {etapa === 5 && (
+            <section aria-labelledby="titulo-etapa-5">
+              <h2 id="titulo-etapa-5" style={{ fontSize: 16, fontWeight: 700, marginBottom: 12, color: 'var(--gp-navy)' }}>
+                5. Revisa y confirma tus datos
+              </h2>
+              {[
+                {
+                  num: 1,
+                  titulo: 'Datos personales',
+                  filas: [
+                    ['Nombre completo', [form.nombre, form.segundoNombre, form.apellidoPaterno, form.apellidoMaterno].filter(Boolean).join(' ')],
+                    ['Fecha de nacimiento', form.fechaNacimiento],
+                    ['Sexo', form.sexo === 'F' ? 'Mujer' : form.sexo === 'M' ? 'Hombre' : 'No binario (X)'],
+                    ['Entidad de nacimiento', entidadSeleccionada?.nombre ?? form.entidadNacimiento],
+                    ['Estado civil', form.estadoCivil],
+                    ['Correo', form.correo],
+                    ['Teléfono móvil', form.telefonoMovil],
+                    ['CURP', `${form.curp} (${claves.editadas ? 'modificada, no validada' : 'calculada, no oficial'})`],
+                    ['RFC', `${form.rfc} (${claves.editadas ? 'modificado, no validado' : 'calculado, no oficial'})`],
+                  ],
+                },
+                {
+                  num: 2,
+                  titulo: 'Domicilio',
+                  filas: [
+                    ['Calle y número', `${form.calle} ${form.numeroExterior}${form.numeroInterior ? ` int. ${form.numeroInterior}` : ''}`],
+                    ['Colonia', form.colonia],
+                    ['Código postal', form.codigoPostal],
+                    ['Municipio / Estado', `${form.municipio}, ${form.estado}`],
+                    ['Ciudad / Localidad', [form.ciudad, form.localidad].filter(Boolean).join(' / ') || '—'],
+                  ],
+                },
+                {
+                  num: 3,
+                  titulo: 'Información laboral y financiera',
+                  filas: [
+                    ['Profesión', profesionSeleccionada?.nombre ?? '—'],
+                    ['Empresa', form.empresa],
+                    ['Rango salarial', rangoSeleccionado?.descripcion ?? '—'],
+                    ['Ingreso mensual', formatCurrency(Number(form.ingresoMensual) || 0)],
+                  ],
+                },
+                { num: 4, titulo: 'Credenciales', filas: [['Usuario', form.username], ['Contraseña', '••••••••']] },
+              ].map((seccion) => (
+                <div key={seccion.num} className="resumen-seccion">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                    <strong>{seccion.titulo}</strong>
+                    <button type="button" className="btn btn-outline" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => setEtapa(seccion.num)}>
+                      <Pencil size={12} /> Editar
+                    </button>
+                  </div>
+                  <dl>
+                    {seccion.filas.map(([k, v]) => (
+                      <React.Fragment key={k}>
+                        <dt>{k}</dt>
+                        <dd>{v}</dd>
+                      </React.Fragment>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+              <p className="form-hint" style={{ marginBottom: 12 }}>
+                Al confirmar se creará tu cuenta bancaria con el saldo inicial vigente y podrás iniciar sesión con tu correo.
+              </p>
+            </section>
+          )}
+
+          <div className="registro-acciones">
+            {etapa > 1 ? (
+              <button type="button" className="btn btn-outline" onClick={regresar} disabled={enviando}>
+                <ArrowLeft size={16} /> Regresar
+              </button>
+            ) : (
+              <span />
+            )}
+            {etapa < 5 ? (
+              <button type="submit" className="btn btn-primary" disabled={consultaEnCurso(etapa)}>
+                {consultaEnCurso(etapa) ? <Spinner /> : null}
+                <span>{consultaEnCurso(etapa) ? 'Esperando consulta...' : 'Continuar'}</span>
+                {!consultaEnCurso(etapa) && <ArrowRight size={16} />}
+              </button>
+            ) : (
+              <button type="submit" className="btn btn-primary" disabled={enviando || consultasIndispensablesEnCurso}>
+                {enviando ? <Spinner /> : <UserPlus size={16} />}
+                <span>{enviando ? 'Registrando...' : 'Confirmar registro'}</span>
+              </button>
+            )}
+          </div>
         </form>
+
+        <p style={{ marginTop: 22, textAlign: 'center', fontSize: 12.5, color: 'var(--gp-text-secondary)' }}>
+          ¿Ya tienes una cuenta? <Link to="/login">Inicia sesión</Link>
+        </p>
       </div>
     </div>
   );

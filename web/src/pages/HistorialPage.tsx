@@ -17,6 +17,7 @@ import { TransaccionRegistro } from '../interfaces/api.types';
 import { formatCurrency, formatDateTime, getCategoryLabel } from '../utils/formatters';
 import { ProviderAvatar } from '../components/ProviderAvatar';
 import { StatusBadge } from '../components/StatusBadge';
+import { ComprobantePagoNoValido } from '../components/ComprobantePagoNoValido';
 
 const PAGE_SIZE = 8;
 
@@ -130,6 +131,9 @@ export const HistorialPage: React.FC = () => {
           codigoRespuesta: res.codigo,
           mensaje: data.mensaje || res.mensaje,
           fechaHora: existing?.fechaHora || new Date().toISOString(),
+          codigoProveedor: data.codigoProveedor ?? existing?.codigoProveedor,
+          numAutorizacion: data.numAutorizacion ?? existing?.numAutorizacion,
+          comprobante: data.comprobante ?? (data.estado === 'RECHAZADO' ? existing?.comprobante : undefined),
         };
 
         pagoService.guardarTransaccionRealUsuario(updatedRecord);
@@ -575,7 +579,20 @@ export const HistorialPage: React.FC = () => {
                   Respuesta del Servicio (Código {selectedTx.codigoRespuesta}):
                 </div>
                 <div style={{ fontWeight: 600, fontSize: 13.5 }}>{selectedTx.mensaje}</div>
+                {selectedTx.codigoProveedor && (
+                  <div style={{ fontSize: 12, color: 'var(--gp-text-secondary)', marginTop: 4 }}>
+                    Código de GestoPago: {selectedTx.codigoProveedor}
+                  </div>
+                )}
               </div>
+              {selectedTx.estado === 'RECHAZADO' && selectedTx.comprobante && (
+                <ComprobantePagoNoValido
+                  comprobante={selectedTx.comprobante}
+                  servicio={`${selectedTx.nombreServicio} — ${selectedTx.nombreProducto}`}
+                  cuenta={selectedTx.numCuenta}
+                  referencia={selectedTx.referencia || selectedTx.telefono}
+                />
+              )}
             </div>
 
             <div

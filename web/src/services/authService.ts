@@ -1,10 +1,6 @@
 import {
   AuthResponseDTO,
-  ClienteRequestDTO,
-  ClienteResponseDTO,
   LoginRequestDTO,
-  RegisterRequestDTO,
-  UsuarioResponseDTO,
 } from '../interfaces/api.types';
 import { httpClient, SESSION_STORAGE_USER_KEY, setStoredToken } from './httpClient';
 
@@ -31,27 +27,7 @@ export const authService = {
     return data;
   },
 
-  /**
-   * POST /api/v1/clientes
-   * Paso 1 del registro disponible en la API: Alta de Cliente con creación automática de cuenta y saldo inicial.
-   */
-  async registrarCliente(payload: ClienteRequestDTO): Promise<ClienteResponseDTO> {
-    const { data } = await httpClient.post<ClienteResponseDTO>('/api/v1/clientes', payload, {
-      requiresAuth: false,
-    });
-    return data;
-  },
-
-  /**
-   * POST /auth/register
-   * Paso 2 del registro disponible en la API: Asociación de credenciales (username/password) al clienteId.
-   */
-  async registrarUsuario(payload: RegisterRequestDTO): Promise<UsuarioResponseDTO> {
-    const { data } = await httpClient.post<UsuarioResponseDTO>('/auth/register', payload, {
-      requiresAuth: false,
-    });
-    return data;
-  },
+  // El alta de clientes se realiza en un único envío con registroService.registrar (POST /api/v1/registro).
 
   /**
    * Limpia de forma segura el token y la sesión local.

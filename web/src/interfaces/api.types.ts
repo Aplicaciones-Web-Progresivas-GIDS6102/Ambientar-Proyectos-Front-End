@@ -49,6 +49,8 @@ export interface DomicilioDTO {
   municipio: string;
   estado: string;
   codigoPostal: string;
+  ciudad?: string;
+  localidad?: string;
   pais: string;
 }
 
@@ -57,6 +59,8 @@ export interface InformacionLaboralDTO {
   ocupacion: string;
   empresa: string;
   ingresoMensual: number;
+  profesionClave?: string;
+  rangoSalarialClave?: string;
 }
 
 export interface ClienteRequestDTO {
@@ -68,6 +72,7 @@ export interface ClienteRequestDTO {
   curp: string;
   rfc: string;
   sexo: 'M' | 'F' | 'X';
+  entidadNacimiento?: string;
   nacionalidad: string;
   estadoCivil: string;
   correo: string;
@@ -185,6 +190,28 @@ export interface PagoServicioResponse {
   idProducto: string;
   monto: number;
   mensaje: string;
+  /** Código funcional tal como lo devolvió GestoPago ('01' = operación no válida / rechazada). */
+  codigoProveedor?: string;
+  /** Solo presente si GestoPago envió un número de autorización real. */
+  numAutorizacion?: string;
+  fechaOperacion?: string;
+  /** Solo en operaciones rechazadas: comprobante de PAGO NO VÁLIDO generado por el backend. */
+  comprobante?: ComprobantePagoDTO;
+}
+
+export interface ComprobantePagoDTO {
+  tipo: 'PAGO_NO_VALIDO';
+  upc: string;
+  fechaHora: string;
+  numAutorizacion?: string;
+  resultado: string;
+  codigoProveedor?: string;
+  mensajeProveedor?: string;
+  idServicio?: string;
+  idProducto?: string;
+  monto?: number;
+  moneda?: string;
+  leyenda: string;
 }
 
 export interface GenericResponse<T = unknown> {
@@ -213,4 +240,91 @@ export interface TransaccionRegistro {
   codigoRespuesta: number;
   mensaje: string;
   fechaHora: string; // ISO 8601
+  codigoProveedor?: string;
+  numAutorizacion?: string;
+  comprobante?: ComprobantePagoDTO;
+}
+
+// ───────────────── 6. Registro integral y catálogos (/api/v1/registro, /api/v1/catalogos) ─────────────────
+
+export interface ProfesionDTO {
+  clave: string;
+  nombre: string;
+  divisionClave: string;
+  divisionNombre: string;
+  fuente: string;
+}
+
+export interface RangoSalarialDTO {
+  clave: string;
+  descripcion: string;
+  montoMinimo: number;
+  montoMaximo?: number | null;
+}
+
+export interface EstadoCivilDTO {
+  id: number;
+  descripcion: string;
+  activo?: boolean;
+}
+
+export interface EntidadFederativaDTO {
+  clave: string;
+  nombre: string;
+}
+
+export interface ColoniaDTO {
+  nombre: string;
+  tipoAsentamiento?: string;
+  zona?: string;
+}
+
+export interface CodigoPostalResponseDTO {
+  codigoPostal: string;
+  estado: string;
+  municipio: string;
+  ciudad?: string;
+  colonias: ColoniaDTO[];
+  fuente: string;
+}
+
+export interface ClavesIdentidadRequestDTO {
+  nombre: string;
+  segundoNombre?: string;
+  apellidoPaterno: string;
+  apellidoMaterno: string;
+  fechaNacimiento: string;
+  sexo: 'M' | 'F' | 'X';
+  entidadNacimiento: string;
+}
+
+export interface ClavesIdentidadResponseDTO {
+  curp: string;
+  rfc: string;
+  origen: 'CALCULADA_POR_ALGORITMO';
+  validadaOficialmente: boolean;
+  advertencia: string;
+}
+
+export interface RegistroClienteRequestDTO {
+  cliente: ClienteRequestDTO;
+  credenciales: {
+    username: string;
+    password: string;
+    confirmacionPassword: string;
+  };
+}
+
+export interface RegistroClienteResponseDTO {
+  clienteId: number;
+  usuarioId: number;
+  username: string;
+  numeroCuenta?: string;
+  saldoInicial?: number;
+  moneda?: string;
+  curp: string;
+  rfc: string;
+  origenClaves: string;
+  clavesValidadasOficialmente: boolean;
+  mensaje: string;
 }

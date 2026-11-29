@@ -517,3 +517,91 @@ button, input, select, textarea {
     padding: 0 16px;
   }
 }
+
+/* Registro integral: spinner, selects con error y tarjetas de resumen */
+@keyframes gp-spin {
+  to { transform: rotate(360deg); }
+}
+
+.gp-spin {
+  animation: gp-spin 0.9s linear infinite;
+}
+
+.form-select.input-error {
+  border-color: var(--gp-danger);
+}
+
+.input-with-status {
+  position: relative;
+}
+
+.input-with-status .input-status {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  color: var(--gp-primary);
+}
+
+.registro-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--gp-border);
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+
+.registro-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--gp-primary);
+  transition: width 0.3s ease;
+}
+
+.resumen-seccion {
+  border: 1px solid var(--gp-border);
+  border-radius: var(--gp-radius-md);
+  padding: 16px;
+  margin-bottom: 14px;
+}
+
+.resumen-seccion dl {
+  display: grid;
+  grid-template-columns: minmax(140px, 220px) 1fr;
+  gap: 6px 14px;
+  font-size: 13.5px;
+  margin: 0;
+}
+
+.resumen-seccion dt {
+  color: var(--gp-text-secondary);
+}
+
+.resumen-seccion dd {
+  margin: 0;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.registro-acciones {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .resumen-seccion dl {
+    grid-template-columns: 1fr;
+  }
+
+  .registro-acciones .btn {
+    flex: 1 1 100%;
+  }
+
+  .stepper .step-label {
+    display: none;
+  }
+}
