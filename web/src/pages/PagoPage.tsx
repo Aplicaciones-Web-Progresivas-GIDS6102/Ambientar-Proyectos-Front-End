@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -6,6 +6,9 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Download,
+  Info,
+  Search,
   HelpCircle,
   KeyRound,
   Lock,
@@ -29,6 +32,8 @@ import {
 } from '../utils/formatters';
 import { validatePaymentInput } from '../utils/validators';
 import { ComprobantePagoNoValido } from '../components/ComprobantePagoNoValido';
+import { agruparPorCompania, claveCompania, filtrarCompanias } from '../utils/companias';
+import { descargarTicketPdf, ticketPagoAplicado } from '../utils/ticketPdf';
 import { ProviderAvatar } from '../components/ProviderAvatar';
 import { StatusBadge } from '../components/StatusBadge';
 
@@ -71,6 +76,23 @@ export const PagoPage: React.FC = () => {
   const [conciliando, setConciliando] = useState(false);
 
   const paymentInFlightRef = useRef(false);
+
+  // Etapa 1: primero la compañía, después el paquete o recarga
+  const [companiaSel, setCompaniaSel] = useState<string | null>(
+    preselected ? claveCompania(preselected.servicio) : null
+  );
+  const [busquedaCompania, setBusquedaCompania] = useState('');
+  const [categoriaSel, setCategoriaSel] = useState('ALL');
+  const companias = useMemo(() => agruparPorCompania(productos), [productos]);
+  const categoriasCompania = useMemo(
+    () => Array.from(new Set(companias.map((c) => c.categoria))),
+    [companias]
+  );
+  const companiasVisibles = useMemo(
+    () => filtrarCompanias(companias, busquedaCompania, categoriaSel),
+    [companias, busquedaCompania, categoriaSel]
+  );
+  const companiaActual = companias.find((c) => c.clave === companiaSel) ?? null;
 
   useEffect(() => {
     if (!numCuenta && cuentaActiva?.numeroCuenta) {
@@ -289,8 +311,8 @@ export const PagoPage: React.FC = () => {
   };
 
   const stepsMeta = [
-    { num: 1, label: '1. Selección de Servicio' },
-    { num: 2, label: '2. Ingreso de Referencia' },
+    { num: 1, label: '1. Compañía y paquete' },
+    { num: 2, label: '2. Número o referencia' },
     { num: 3, label: '3. Verificación y Código 2FA' },
     { num: 4, label: '4. Confirmación de Pago' },
     { num: 5, label: '5. Resultado' },
@@ -325,77 +347,138 @@ export const PagoPage: React.FC = () => {
         })}
       </div>
 
-      {/* ETAPA 1: SELECCIÓN DEL SERVICIO */}
+      {/* ETAPA 1: COMPAÑÍA Y PAQUETE */}
       {step === 1 && (
         <div className="gp-card">
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 16,
-            }}
-          >
-            <div>
-              <h2 style={{ fontSize: 18, fontWeight: 800 }}>Etapa 1: Selecciona el Servicio</h2>
-              <p style={{ fontSize: 13, color: 'var(--gp-text-secondary)' }}>
-                Elige el servicio que deseas pagar para continuar a la captura de referencia y 2FA
-              </p>
-            </div>
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={() => navigate('/catalogo')}
-            >
-              Ver Catálogo Completo
-            </button>
-          </div>
+          {catalogoStatus === 'loading' && (
+            <div style={{ padding: 20, textAlign: 'center' }}>Cargando compañías disponibles...</div>
+          )}
 
-          {catalogoStatus === 'loading' ? (
-            <div style={{ padding: 20, textAlign: 'center' }}>Cargando servicios disponibles...</div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {productos.map((prod) => (
-                <div
-                  key={`${prod.idServicio}-${prod.idProducto}`}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '14px 16px',
-                    borderRadius: 10,
-                    border: '1px solid var(--gp-border)',
-                    gap: 12,
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <ProviderAvatar servicio={prod.servicio} size={42} />
-                    <div>
-                      <div style={{ fontSize: 14.5, fontWeight: 700 }}>
-                        {prod.servicio} — {prod.producto}
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--gp-text-secondary)' }}>
-                        {getCategoryLabel(prod.idCatTipoServicio, prod.tipoFront)} • Servicio #
-                        {prod.idServicio} / Producto #{prod.idProducto}
-                      </div>
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                    <div style={{ fontWeight: 800, color: 'var(--gp-navy)' }}>
-                      {prod.precio > 0 ? formatCurrency(prod.precio) : 'Importe Variable'}
-                    </div>
+          {catalogoStatus !== 'loading' && !companiaActual && (
+            <>
+              <h2 style={{ fontSize: 18, fontWeight: 800 }}>Elige la compañía</h2>
+              <p style={{ fontSize: 13, color: 'var(--gp-text-secondary)', marginBottom: 14 }}>
+                Selecciona la compañía para ver sus recargas y paquetes disponibles.
+              </p>
+              <div style={{ position: 'relative', marginBottom: 12 }}>
+                <Search
+                  size={16}
+                  color="#778397"
+                  style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)' }}
+                />
+                <input
+                  type="search"
+                  className="form-input"
+                  style={{ paddingLeft: 36 }}
+                  placeholder="Buscar compañía o paquete..."
+                  value={busquedaCompania}
+                  onChange={(e) => setBusquedaCompania(e.target.value)}
+                  aria-label="Buscar compañía o paquete"
+                />
+              </div>
+              {categoriasCompania.length > 1 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+                  {['ALL', ...categoriasCompania].map((cat) => (
                     <button
+                      key={cat}
                       type="button"
-                      className="btn btn-primary"
-                      onClick={() => handleChooseProduct(prod)}
+                      className={`btn ${categoriaSel === cat ? 'btn-primary' : 'btn-outline'}`}
+                      style={{ padding: '6px 12px', fontSize: 12.5 }}
+                      onClick={() => setCategoriaSel(cat)}
                     >
-                      <span>Seleccionar</span>
-                      <ArrowRight size={15} />
+                      {cat === 'ALL' ? 'Todas' : cat}
                     </button>
-                  </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              )}
+              {companiasVisibles.length === 0 ? (
+                <div style={{ padding: 20, textAlign: 'center', color: 'var(--gp-text-secondary)' }}>
+                  {companias.length === 0
+                    ? 'No hay compañías disponibles en este momento. Intenta más tarde.'
+                    : 'No encontramos compañías con ese criterio.'}
+                </div>
+              ) : (
+                <div className="catalog-grid">
+                  {companiasVisibles.map((c) => (
+                    <button
+                      key={c.clave}
+                      type="button"
+                      className="gp-card gp-card-interactive"
+                      style={{ display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left', cursor: 'pointer', padding: 16 }}
+                      onClick={() => setCompaniaSel(c.clave)}
+                    >
+                      <ProviderAvatar servicio={c.nombre} size={46} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 15, fontWeight: 800 }}>{c.nombre}</div>
+                        <div style={{ fontSize: 12, color: 'var(--gp-text-secondary)' }}>
+                          {c.categoria} • {c.productos.length}{' '}
+                          {c.productos.length === 1 ? 'opción' : 'opciones'}
+                          {c.precioDesde !== undefined ? ` • desde ${formatCurrency(c.precioDesde)}` : ''}
+                        </div>
+                      </div>
+                      <ArrowRight size={16} color="var(--gp-primary)" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {catalogoStatus !== 'loading' && companiaActual && (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
+                <ProviderAvatar servicio={companiaActual.nombre} size={48} />
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--gp-primary)' }}>{companiaActual.categoria}</div>
+                  <h2 style={{ fontSize: 18, fontWeight: 800 }}>{companiaActual.nombre}: elige tu paquete</h2>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ padding: '6px 12px', fontSize: 12.5 }}
+                  onClick={() => setCompaniaSel(null)}
+                >
+                  <ArrowLeft size={14} /> Cambiar compañía
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {companiaActual.productos.map((prod) => {
+                  const seleccionado =
+                    selectedProduct?.idServicio === prod.idServicio && selectedProduct?.idProducto === prod.idProducto;
+                  return (
+                    <div
+                      key={`${prod.idServicio}-${prod.idProducto}`}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        padding: '14px 16px',
+                        borderRadius: 10,
+                        border: `1px solid ${seleccionado ? 'var(--gp-primary)' : 'var(--gp-border)'}`,
+                        gap: 12,
+                      }}
+                    >
+                      <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+                        <div style={{ fontSize: 14.5, fontWeight: 700 }}>{prod.producto}</div>
+                        {prod.legend && (
+                          <div style={{ fontSize: 12, color: 'var(--gp-text-secondary)', marginTop: 2 }}>{prod.legend}</div>
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                        <div style={{ fontWeight: 800, color: 'var(--gp-navy)' }}>
+                          {prod.precio > 0 ? formatCurrency(prod.precio) : 'Importe libre'}
+                        </div>
+                        <button type="button" className="btn btn-primary" onClick={() => handleChooseProduct(prod)}>
+                          <span>Elegir</span>
+                          <ArrowRight size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       )}
@@ -420,7 +503,7 @@ export const PagoPage: React.FC = () => {
               style={{ padding: '6px 12px', fontSize: 12.5 }}
               onClick={() => setStep(1)}
             >
-              Cambiar servicio
+              Cambiar paquete
             </button>
           </div>
 
@@ -443,11 +526,12 @@ export const PagoPage: React.FC = () => {
                 {getCategoryLabel(selectedProduct.idCatTipoServicio, selectedProduct.tipoFront)}
               </div>
               <div style={{ fontSize: 16, fontWeight: 800 }}>{selectedProduct.producto}</div>
-              <div style={{ fontSize: 12, color: 'var(--gp-text-secondary)' }}>
-                ID Servicio: <code>{selectedProduct.idServicio}</code> • ID Producto:{' '}
-                <code>{selectedProduct.idProducto}</code>
-                {selectedProduct.legend ? ` • ${selectedProduct.legend}` : ''}
-              </div>
+              {selectedProduct.legend && (
+                <div style={{ fontSize: 12, color: 'var(--gp-text-secondary)', display: 'flex', gap: 6, marginTop: 4 }}>
+                  <Info size={13} style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span>{selectedProduct.legend}</span>
+                </div>
+              )}
             </div>
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: 11, color: 'var(--gp-text-secondary)' }}>Precio Catálogo</div>
@@ -1068,6 +1152,7 @@ export const PagoPage: React.FC = () => {
               servicio={`${selectedProduct.servicio} — ${selectedProduct.producto}`}
               cuenta={numCuenta}
               referencia={validatedParams.referencia || validatedParams.telefono}
+              leyendaProducto={selectedProduct.legend}
             />
           )}
 
@@ -1140,7 +1225,29 @@ export const PagoPage: React.FC = () => {
               </button>
             )}
 
-            <div style={{ display: 'flex', gap: 10, marginLeft: 'auto' }}>
+            <div style={{ display: 'flex', gap: 10, marginLeft: 'auto', flexWrap: 'wrap' }}>
+              {resultadoPago.estado === 'APLICADO' && resultadoPago.upc && (
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() =>
+                    descargarTicketPdf(
+                      ticketPagoAplicado({
+                        upc: resultadoPago.upc,
+                        fechaHora: resultadoPago.fechaOperacion,
+                        servicio: `${selectedProduct.servicio} — ${selectedProduct.producto}`,
+                        monto: resultadoPago.monto || validatedParams.monto,
+                        numAutorizacion: resultadoPago.numAutorizacion,
+                        cuenta: `N° ${numCuenta}`,
+                        referencia: validatedParams.referencia || validatedParams.telefono,
+                        leyendaProducto: selectedProduct.legend,
+                      })
+                    )
+                  }
+                >
+                  <Download size={15} /> Descargar ticket PDF
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-outline"
@@ -1157,6 +1264,7 @@ export const PagoPage: React.FC = () => {
                   setCodigo2FA('');
                   setResultadoPago(null);
                   setOtpMetadata(null);
+                  setCompaniaSel(null);
                   setStep(1);
                 }}
               >

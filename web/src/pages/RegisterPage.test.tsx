@@ -71,4 +71,13 @@ describe('Comprobante de pago no válido (respuesta 01 de GestoPago)', () => {
     expect(con).toContain('778899');
     expect(con).not.toContain('no envió número de autorización');
   });
+
+  it('muestra la leyenda del producto solicitado y el botón para descargar el ticket en PDF', () => {
+    const html = renderToStaticMarkup(
+      <ComprobantePagoNoValido comprobante={{ ...base, leyendaProducto: 'Conserva tu comprobante de pago.' }} />
+    );
+    expect(html).toContain('Información del producto');
+    expect(html).toContain('Conserva tu comprobante de pago.');
+    expect(html).toContain('Descargar ticket PDF');
+  });
 });

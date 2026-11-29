@@ -65,10 +65,9 @@ export const CatalogoPage: React.FC = () => {
         }}
       >
         <div>
-          <h1 style={{ fontSize: 24, fontWeight: 800 }}>Catálogo de Servicios Gesto Pago</h1>
+          <h1 style={{ fontSize: 24, fontWeight: 800 }}>Catálogo de servicios</h1>
           <p style={{ fontSize: 13.5, color: 'var(--gp-text-secondary)' }}>
-            Catálogo obtenido dinámicamente de <code>GET /api/v1/gestopago/productos</code>
-            {mensajeApi ? ` • ${mensajeApi}` : ''}
+            Recargas, paquetes y pagos de servicios disponibles. Elige uno para pagarlo.
           </p>
         </div>
 
@@ -81,16 +80,6 @@ export const CatalogoPage: React.FC = () => {
           >
             <RefreshCw size={15} />
             <span>Actualizar</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-navy"
-            onClick={sincronizar}
-            disabled={status === 'loading'}
-            title="Invoca POST /api/v1/gestopago/sincronizar"
-          >
-            <RefreshCw size={15} />
-            <span>Sincronizar con Carrier</span>
           </button>
         </div>
       </div>
@@ -115,7 +104,7 @@ export const CatalogoPage: React.FC = () => {
               type="text"
               className="form-input"
               style={{ paddingLeft: 38 }}
-              placeholder="Buscar por proveedor, producto, ID de servicio o descripción..."
+              placeholder="Buscar compañía, paquete o servicio..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -172,10 +161,10 @@ export const CatalogoPage: React.FC = () => {
         <div className="gp-card" style={{ textAlign: 'center', padding: 36 }}>
           <AlertCircle size={40} color="var(--gp-danger)" style={{ margin: '0 auto 12px' }} />
           <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>
-            Error al cargar el catálogo
+            Servicios no disponibles
           </h3>
           <p style={{ fontSize: 14, color: 'var(--gp-text-secondary)', marginBottom: 18 }}>
-            {errorMessage}
+            No pudimos mostrar los servicios en este momento. Intenta de nuevo en unos minutos.
           </p>
           <button type="button" className="btn btn-primary" onClick={recargar}>
             Reintentar consulta
@@ -264,9 +253,6 @@ export const CatalogoPage: React.FC = () => {
                         >
                           {item.producto}
                         </h3>
-                        <div style={{ fontSize: 11.5, color: 'var(--gp-text-secondary)', marginTop: 2 }}>
-                          Servicio #{item.idServicio} • Producto #{item.idProducto}
-                        </div>
                       </div>
                     </div>
 

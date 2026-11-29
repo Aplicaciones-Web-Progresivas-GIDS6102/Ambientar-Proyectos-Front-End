@@ -209,6 +209,10 @@ export interface ComprobantePagoDTO {
   mensajeProveedor?: string;
   idServicio?: string;
   idProducto?: string;
+  /** Compañía y paquete del catálogo de GestoPago. */
+  producto?: string;
+  /** Leyenda del producto en el catálogo de GestoPago. */
+  leyendaProducto?: string;
   monto?: number;
   moneda?: string;
   leyenda: string;

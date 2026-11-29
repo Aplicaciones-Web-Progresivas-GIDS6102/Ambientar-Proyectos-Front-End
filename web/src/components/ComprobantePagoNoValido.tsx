@@ -1,21 +1,28 @@
 import React from 'react';
-import { Printer, XOctagon } from 'lucide-react';
+import { Download, Info, Printer, XOctagon } from 'lucide-react';
 import { ComprobantePagoDTO } from '../interfaces/api.types';
 import { formatCurrency, formatDateTime } from '../utils/formatters';
+import { descargarTicketPdf, ticketDesdeComprobante } from '../utils/ticketPdf';
 
 interface Props {
   comprobante: ComprobantePagoDTO;
   servicio?: string;
   cuenta?: string;
   referencia?: string;
+  /** Leyenda del producto del catálogo, si el backend no la incluyó en el comprobante. */
+  leyendaProducto?: string;
 }
 
 /**
- * Comprobante de una operación rechazada por GestoPago (p. ej. código '01', operación no válida).
+ * Ticket de una operación rechazada por GestoPago (p. ej. código '01', operación no válida).
  * Muestra solo datos reales devueltos por el backend: el UPC de nuestro sistema, la fecha, el resultado,
- * la respuesta de GestoPago y el número de autorización únicamente si el proveedor lo envió.
+ * la respuesta de GestoPago, el número de autorización únicamente si el proveedor lo envió y la leyenda
+ * del producto solicitado. Se puede descargar en PDF.
  */
-export const ComprobantePagoNoValido: React.FC<Props> = ({ comprobante, servicio, cuenta, referencia }) => {
+export const ComprobantePagoNoValido: React.FC<Props> = ({ comprobante, servicio, cuenta, referencia, leyendaProducto }) => {
+  const producto = comprobante.producto ?? servicio;
+  const leyenda = comprobante.leyendaProducto || leyendaProducto;
+
   const filas: Array<[string, React.ReactNode]> = [
     ['Folio de operación (UPC)', <code key="upc">{comprobante.upc}</code>],
     ['Fecha y hora', formatDateTime(comprobante.fechaHora)],
@@ -27,12 +34,17 @@ export const ComprobantePagoNoValido: React.FC<Props> = ({ comprobante, servicio
       comprobante.numAutorizacion ?? <em key="sin-aut">GestoPago no envió número de autorización</em>,
     ],
   ];
-  if (servicio) filas.push(['Servicio', servicio]);
+  if (producto) filas.push(['Compañía / paquete', producto]);
   if (cuenta) filas.push(['Cuenta', `N° ${cuenta}`]);
-  if (referencia) filas.push(['Referencia / Teléfono', referencia]);
+  if (referencia) filas.push(['Número / referencia', referencia]);
   if (comprobante.monto !== undefined && comprobante.monto !== null) {
     filas.push(['Importe (no cobrado)', formatCurrency(comprobante.monto, comprobante.moneda || 'MXN')]);
   }
+
+  const descargar = () =>
+    descargarTicketPdf(
+      ticketDesdeComprobante(comprobante, { servicio, cuenta: cuenta ? `N° ${cuenta}` : undefined, referencia, leyendaProducto })
+    );
 
   return (
     <div
@@ -74,9 +86,33 @@ export const ComprobantePagoNoValido: React.FC<Props> = ({ comprobante, servicio
       >
         {comprobante.leyenda}
       </p>
-      <button type="button" className="btn btn-outline" style={{ marginTop: 10 }} onClick={() => window.print()}>
-        <Printer size={15} /> Imprimir comprobante
-      </button>
+      {leyenda && (
+        <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            marginTop: 10,
+            padding: 10,
+            borderRadius: 8,
+            backgroundColor: 'var(--gp-surface)',
+            fontSize: 13,
+          }}
+        >
+          <Info size={16} color="var(--gp-primary)" style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>Información del producto: </strong>
+            {leyenda}
+          </div>
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
+        <button type="button" className="btn btn-primary" onClick={descargar}>
+          <Download size={15} /> Descargar ticket PDF
+        </button>
+        <button type="button" className="btn btn-outline" onClick={() => window.print()}>
+          <Printer size={15} /> Imprimir
+        </button>
+      </div>
     </div>
   );
 };
