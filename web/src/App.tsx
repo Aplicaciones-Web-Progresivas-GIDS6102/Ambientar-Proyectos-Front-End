@@ -9,6 +9,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { CatalogoPage } from './pages/CatalogoPage';
 import { PagoPage } from './pages/PagoPage';
 import { HistorialPage } from './pages/HistorialPage';
+import { SeguridadPage } from './pages/SeguridadPage';
 
 export const App: React.FC = () => {
   return (
@@ -31,6 +32,7 @@ export const App: React.FC = () => {
             <Route path="/catalogo" element={<CatalogoPage />} />
             <Route path="/pagar" element={<PagoPage />} />
             <Route path="/historial" element={<HistorialPage />} />
+            <Route path="/seguridad" element={<SeguridadPage />} />
           </Route>
 
           {/* Redirección por defecto */}

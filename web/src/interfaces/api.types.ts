@@ -10,6 +10,8 @@ export type UiStatus = 'idle' | 'loading' | 'success' | 'empty' | 'error' | 'ses
 export interface LoginRequestDTO {
   correo: string;
   password: string;
+  /** Código de Google Authenticator; obligatorio solo si el usuario lo tiene activo. */
+  codigoTotp?: string;
 }
 
 export interface AuthResponseDTO {

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { esCodigoTotpValido, requiereCodigoTotp } from '../services/totpService';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -16,6 +17,10 @@ export const LoginPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{ correo?: string; password?: string }>({});
+  // Segundo paso: código de Google Authenticator cuando la cuenta lo tiene activo
+  const [requiereTotp, setRequiereTotp] = useState(false);
+  const [codigoTotp, setCodigoTotp] = useState('');
+  const [errorTotp, setErrorTotp] = useState<string | null>(null);
 
   const fromPath =
     (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || '/dashboard';
@@ -43,15 +48,32 @@ export const LoginPage: React.FC = () => {
     setErrorMsg(null);
 
     if (!validate()) return;
+    if (requiereTotp && !esCodigoTotpValido(codigoTotp)) {
+      setErrorTotp('Escribe los 6 dígitos que muestra Google Authenticator.');
+      return;
+    }
 
     setLoading(true);
+    setErrorTotp(null);
     try {
       await login({
         correo: correo.trim(),
         password,
+        ...(requiereTotp ? { codigoTotp } : {}),
       });
       navigate(fromPath, { replace: true });
     } catch (err) {
+      if (requiereCodigoTotp(err)) {
+        // Credenciales correctas: falta el código de Google Authenticator.
+        setRequiereTotp(true);
+        setCodigoTotp('');
+        return;
+      }
+      if (requiereTotp) {
+        setCodigoTotp('');
+        setErrorTotp(err instanceof Error ? err.message : 'Código de Google Authenticator inválido.');
+        return;
+      }
       setErrorMsg(
         err instanceof Error
           ? err.message
@@ -244,6 +266,7 @@ export const LoginPage: React.FC = () => {
                   value={correo}
                   onChange={(e) => {
                     setCorreo(e.target.value);
+                    setRequiereTotp(false);
                     if (fieldErrors.correo) setFieldErrors({ ...fieldErrors, correo: undefined });
                   }}
                   disabled={loading}
@@ -272,6 +295,7 @@ export const LoginPage: React.FC = () => {
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
+                    setRequiereTotp(false);
                     if (fieldErrors.password) setFieldErrors({ ...fieldErrors, password: undefined });
                   }}
                   disabled={loading}
@@ -300,6 +324,37 @@ export const LoginPage: React.FC = () => {
               {fieldErrors.password && <span className="form-error">{fieldErrors.password}</span>}
             </div>
 
+            {requiereTotp && (
+              <div className="form-group">
+                <label className="form-label" htmlFor="login-totp">
+                  Código de Google Authenticator
+                </label>
+                <input
+                  id="login-totp"
+                  className={`form-input ${errorTotp ? 'input-error' : ''}`}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  placeholder="123456"
+                  autoFocus
+                  value={codigoTotp}
+                  onChange={(e) => {
+                    setCodigoTotp(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    if (errorTotp) setErrorTotp(null);
+                  }}
+                  disabled={loading}
+                  style={{ fontFamily: 'monospace', fontSize: 18, letterSpacing: 6, textAlign: 'center' }}
+                />
+                {errorTotp ? (
+                  <span className="form-error" role="alert">{errorTotp}</span>
+                ) : (
+                  <span className="form-hint">
+                    Tu cuenta tiene verificación en dos pasos. Abre la app y escribe el código de 6 dígitos.
+                  </span>
+                )}
+              </div>
+            )}
+
             <button
               type="submit"
               className="btn btn-primary"
@@ -310,7 +365,7 @@ export const LoginPage: React.FC = () => {
                 <span>Autenticando con el servidor...</span>
               ) : (
                 <>
-                  <span>Iniciar Sesión</span>
+                  <span>{requiereTotp ? 'Verificar código' : 'Iniciar Sesión'}</span>
                   <ArrowRight size={17} />
                 </>
               )}

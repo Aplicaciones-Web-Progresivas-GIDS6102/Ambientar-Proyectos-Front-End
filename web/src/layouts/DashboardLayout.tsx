@@ -6,6 +6,7 @@ import {
   History,
   LayoutDashboard,
   LogOut,
+  LockKeyhole,
   Menu,
   RefreshCw,
   ShieldCheck,
@@ -33,6 +34,7 @@ export const DashboardLayout: React.FC = () => {
     { path: '/catalogo', label: 'Catálogo de Servicios', icon: Grid },
     { path: '/pagar', label: 'Realizar un Pago', icon: CreditCard },
     { path: '/historial', label: 'Historial de Pagos', icon: History },
+    { path: '/seguridad', label: 'Seguridad', icon: LockKeyhole },
   ];
 
   const handleNav = (path: string) => {
