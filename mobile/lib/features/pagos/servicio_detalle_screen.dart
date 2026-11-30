@@ -63,8 +63,6 @@ class ServicioDetalleScreen extends StatelessWidget {
                       producto.tipoFront,
                     ),
                   ),
-                  _InfoRow(label: 'ID Servicio', value: producto.idServicio),
-                  _InfoRow(label: 'ID Producto', value: producto.idProducto),
                   _InfoRow(
                     label: 'Tipo de Referencia',
                     value: producto.tipoReferencia.isNotEmpty

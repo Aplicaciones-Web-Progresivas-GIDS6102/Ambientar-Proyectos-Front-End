@@ -4,6 +4,7 @@ import '../../core/utils/formatters.dart';
 import '../../repositories/app_state_controller.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
+import 'seguridad_screen.dart';
 
 /// 12. Pantalla de Perfil y Cierre de Sesión
 class PerfilScreen extends StatelessWidget {
@@ -133,7 +134,7 @@ class PerfilScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   const Text(
-                    'Autenticación: JWT Bearer + 2FA OTP Brevo + Cifrado AES',
+                    'Verificación en dos pasos y cifrado de pagos',
                     style: TextStyle(
                       fontSize: 13,
                       color: AppColors.textSecondary,
@@ -144,6 +145,16 @@ class PerfilScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
+
+          ElevatedButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => SeguridadScreen(controller: controller)),
+            ),
+            icon: const Icon(Icons.lock_outline),
+            label: const Text('Seguridad (verificación en dos pasos)'),
+          ),
+          const SizedBox(height: 12),
 
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../repositories/app_state_controller.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
+import 'registro_screen.dart';
 import 'segundo_factor_screen.dart';
 
 /// 2. Pantalla de Inicio de Sesión Obligatoria
@@ -66,116 +67,10 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _showRegisterDialog() {
-    final clienteIdCtrl = TextEditingController();
-    final userCtrl = TextEditingController();
-    final passCtrl = TextEditingController();
-    String? regError;
-    bool regLoading = false;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 22,
-                right: 22,
-                top: 22,
-                bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'Asociar Usuario a Cliente (POST /auth/register)',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Ingresa el ID de cliente registrado y tus nuevas credenciales.',
-                    style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-                  ),
-                  const SizedBox(height: 16),
-                  if (regError != null) ...[
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppColors.dangerBg,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        regError!,
-                        style: const TextStyle(color: AppColors.danger, fontSize: 12.5),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  TextField(
-                    controller: clienteIdCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'ID de Cliente (clienteId)'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: userCtrl,
-                    decoration: const InputDecoration(labelText: 'Usuario (4-50 caracteres)'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: passCtrl,
-                    obscureText: true,
-                    decoration: const InputDecoration(labelText: 'Contraseña (mín. 6 caracteres)'),
-                  ),
-                  const SizedBox(height: 18),
-                  ElevatedButton(
-                    onPressed: regLoading
-                        ? null
-                        : () async {
-                            final id = int.tryParse(clienteIdCtrl.text.trim());
-                            if (id == null || id <= 0) {
-                              setModalState(() => regError = 'Ingrese un clienteId válido.');
-                              return;
-                            }
-                            setModalState(() {
-                              regLoading = true;
-                              regError = null;
-                            });
-                            try {
-                              await widget.controller.apiService.registerUser(
-                                clienteId: id,
-                                username: userCtrl.text.trim(),
-                                password: passCtrl.text,
-                              );
-                              if (!ctx.mounted) return;
-                              Navigator.pop(ctx);
-                              if (!mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Usuario registrado con éxito. Inicia sesión.'),
-                                ),
-                              );
-                            } catch (e) {
-                              setModalState(() => regError = e.toString());
-                            } finally {
-                              setModalState(() => regLoading = false);
-                            }
-                          },
-                    child: Text(regLoading ? 'Registrando...' : 'Registrar Usuario'),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+  void _abrirRegistro() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => RegistroScreen(controller: widget.controller)),
     );
   }
 
@@ -369,8 +264,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
                             const SizedBox(height: 14),
                             TextButton(
-                              onPressed: _loading ? null : _showRegisterDialog,
-                              child: const Text('¿Ya tienes ID de cliente? Registrar usuario'),
+                              onPressed: _loading ? null : _abrirRegistro,
+                              child: const Text('¿No tienes cuenta? Regístrate'),
                             ),
                           ],
                         ),

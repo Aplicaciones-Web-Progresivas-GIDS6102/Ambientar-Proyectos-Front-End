@@ -91,7 +91,11 @@ class _ConfirmacionPagoScreenState extends State<ConfirmacionPagoScreen> {
             estado: result.estado,
             codigoRespuesta: result.codigoInterno,
             mensaje: result.mensaje,
-            fechaHora: DateTime.now().toIso8601String(),
+            fechaHora: result.fechaOperacion ?? DateTime.now().toIso8601String(),
+            codigoProveedor: result.codigoProveedor,
+            numAutorizacion: result.numAutorizacion,
+            leyendaProducto: v.producto.legend,
+            comprobante: result.comprobante,
           ),
         );
       }
@@ -139,7 +143,6 @@ class _ConfirmacionPagoScreenState extends State<ConfirmacionPagoScreen> {
                   ),
                   const Divider(height: 24),
                   _RowItem('Proveedor', '${v.producto.servicio} — ${v.producto.producto}'),
-                  _RowItem('ID Servicio / Producto', '#${v.producto.idServicio} / #${v.producto.idProducto}'),
                   _RowItem('Cuenta Cargo', 'N° ${v.numCuenta}'),
                   _RowItem('Referencia / Teléfono', v.referencia ?? v.telefono ?? '—'),
                   _RowItem('Correo 2FA', widget.args.otpData.correoEnmascarado),

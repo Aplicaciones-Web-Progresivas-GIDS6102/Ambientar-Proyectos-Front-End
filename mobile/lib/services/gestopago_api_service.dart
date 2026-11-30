@@ -1,6 +1,7 @@
 import '../core/config/app_config.dart';
 import '../core/network/api_client.dart';
 import '../models/api_models.dart';
+import '../models/registro_models.dart';
 
 /// Servicios REST de GESTO PAGO consumidos por la aplicación móvil.
 class GestoPagoApiService {
@@ -250,4 +251,93 @@ class GestoPagoApiService {
     ) as Map<String, dynamic>;
     return PagoServicioResponse.fromEnvelope(res);
   }
+
+  // ───────────────── Registro integral (público) ─────────────────
+
+  Map<String, dynamic> _data(dynamic res) {
+    if (res is Map<String, dynamic> && res['data'] != null) return {'data': res['data']};
+    throw ApiException(
+      (res is Map<String, dynamic> ? res['mensaje']?.toString() : null) ?? 'Respuesta vacía del servidor.',
+      statusCode: 500,
+    );
+  }
+
+  List<Map<String, dynamic>> _lista(dynamic res) {
+    final data = _data(res)['data'];
+    return data is List ? data.whereType<Map<String, dynamic>>().toList() : const [];
+  }
+
+  /// GET /api/v1/catalogos/profesiones (INEGI SINCO 2019)
+  Future<List<Profesion>> obtenerProfesiones() async =>
+      _lista(await apiClient.get('/api/v1/catalogos/profesiones', requiresAuth: false)).map(Profesion.fromJson).toList();
+
+  /// GET /api/v1/catalogos/rangos-salariales
+  Future<List<RangoSalarial>> obtenerRangosSalariales() async =>
+      _lista(await apiClient.get('/api/v1/catalogos/rangos-salariales', requiresAuth: false))
+          .map(RangoSalarial.fromJson)
+          .toList();
+
+  /// GET /api/v1/catalogos/entidades-federativas (claves RENAPO)
+  Future<List<OpcionCatalogo>> obtenerEntidades() async =>
+      _lista(await apiClient.get('/api/v1/catalogos/entidades-federativas', requiresAuth: false))
+          .map((j) => OpcionCatalogo(clave: (j['clave'] ?? '').toString(), nombre: (j['nombre'] ?? '').toString()))
+          .toList();
+
+  /// GET /api/v1/catalogos/estados-civiles
+  Future<List<OpcionCatalogo>> obtenerEstadosCiviles() async =>
+      _lista(await apiClient.get('/api/v1/catalogos/estados-civiles', requiresAuth: false))
+          .map((j) => OpcionCatalogo(clave: (j['descripcion'] ?? '').toString(), nombre: (j['descripcion'] ?? '').toString()))
+          .toList();
+
+  /// POST /api/v1/catalogos/codigos-postales/consulta (SEPOMEX). 404 = CP inexistente; 503 = catálogo no cargado.
+  Future<CodigoPostalInfo> consultarCodigoPostal(String cp) async {
+    final res = await apiClient.post('/api/v1/catalogos/codigos-postales/consulta',
+        body: {'codigoPostal': cp}, requiresAuth: false);
+    return CodigoPostalInfo.fromJson(_data(res)['data'] as Map<String, dynamic>);
+  }
+
+  /// POST /api/v1/catalogos/claves-identidad: CURP y RFC calculados por algoritmo (no oficiales).
+  Future<ClavesIdentidad> calcularClaves(Map<String, dynamic> datos) async {
+    final res = await apiClient.post('/api/v1/catalogos/claves-identidad', body: datos, requiresAuth: false);
+    return ClavesIdentidad.fromJson(_data(res)['data'] as Map<String, dynamic>);
+  }
+
+  /// POST /api/v1/registro: alta integral en una sola transacción.
+  Future<RegistroResultado> registrar(Map<String, dynamic> solicitud) async {
+    final res = await apiClient.post('/api/v1/registro', body: solicitud, requiresAuth: false);
+    return RegistroResultado.fromJson(_data(res)['data'] as Map<String, dynamic>);
+  }
+
+  // ───────────────── Seguridad con sesión iniciada ─────────────────
+
+  /// GET /api/v1/usuarios/2fa/estado → {totp, correo}
+  Future<Map<String, bool>> estadoDosFactores() async {
+    final data = _data(await apiClient.get('/api/v1/usuarios/2fa/estado'))['data'] as Map<String, dynamic>;
+    return {'totp': data['totp'] == true, 'correo': data['correo'] == true};
+  }
+
+  Future<String> _mensaje(dynamic res, String porDefecto) =>
+      Future.value(res is Map<String, dynamic> ? (res['mensaje']?.toString() ?? porDefecto) : porDefecto);
+
+  Future<String> enviarCodigoGestion() async =>
+      _mensaje(await apiClient.post('/api/v1/usuarios/2fa/correo/enviar'), 'Te enviamos un código a tu correo.');
+
+  Future<String> activarCorreo2fa(String codigo) async => _mensaje(
+      await apiClient.post('/api/v1/usuarios/2fa/correo/activar', body: {'codigo': codigo}),
+      'Verificación por correo activada.');
+
+  Future<String> desactivarCorreo2fa(String codigo) async => _mensaje(
+      await apiClient.post('/api/v1/usuarios/2fa/correo/desactivar', body: {'codigo': codigo}),
+      'Verificación por correo desactivada.');
+
+  /// POST /api/v1/usuarios/totp/configurar
+  Future<TotpConfiguracion> configurarTotp() async =>
+      TotpConfiguracion.fromJson(_data(await apiClient.post('/api/v1/usuarios/totp/configurar'))['data'] as Map<String, dynamic>);
+
+  Future<String> activarTotp(String codigo) async => _mensaje(
+      await apiClient.post('/api/v1/usuarios/totp/activar', body: {'codigo': codigo}), 'Google Authenticator activado.');
+
+  Future<String> desactivarTotp(String codigo) async => _mensaje(
+      await apiClient.post('/api/v1/usuarios/totp/desactivar', body: {'codigo': codigo}),
+      'Google Authenticator desactivado.');
 }

@@ -5,6 +5,7 @@ import '../../repositories/app_state_controller.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/provider_avatar.dart';
 import '../../widgets/status_badge.dart';
+import '../../widgets/comprobante_pago_no_valido.dart';
 
 /// 11. Pantalla de Detalle de Transacción
 class DetalleTransaccionScreen extends StatefulWidget {
@@ -55,6 +56,10 @@ class _DetalleTransaccionScreenState extends State<DetalleTransaccionScreen> {
         codigoRespuesta: res.codigoInterno,
         mensaje: res.mensaje,
         fechaHora: _tx.fechaHora,
+        codigoProveedor: res.codigoProveedor ?? _tx.codigoProveedor,
+        numAutorizacion: res.numAutorizacion ?? _tx.numAutorizacion,
+        leyendaProducto: _tx.leyendaProducto,
+        comprobante: res.comprobante ?? (res.estado == 'RECHAZADO' ? _tx.comprobante : null),
       );
       await widget.controller.registrarTransaccion(updated);
       if (!mounted) return;
@@ -83,6 +88,14 @@ class _DetalleTransaccionScreenState extends State<DetalleTransaccionScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          if (_tx.estado == 'RECHAZADO' && _tx.comprobante != null)
+            ComprobantePagoNoValido(
+              comprobante: _tx.comprobante!,
+              servicio: '${_tx.nombreServicio} — ${_tx.nombreProducto}',
+              cuenta: _tx.numCuenta,
+              referencia: _tx.referencia ?? _tx.telefono,
+              leyendaProducto: _tx.leyendaProducto,
+            ),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(22),
@@ -156,7 +169,9 @@ class _DetalleTransaccionScreenState extends State<DetalleTransaccionScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Respuesta del Servicio (Código ${_tx.codigoRespuesta}):',
+                          _tx.codigoProveedor != null
+                              ? 'Respuesta de GestoPago (código ${_tx.codigoProveedor}):'
+                              : 'Respuesta del servicio:',
                           style: const TextStyle(
                             fontSize: 12,
                             color: AppColors.textSecondary,
@@ -180,7 +195,7 @@ class _DetalleTransaccionScreenState extends State<DetalleTransaccionScreen> {
                     label: Text(
                       _sincronizando
                           ? 'Verificando en servidor...'
-                          : 'Sincronizar Estado (confirmTx.do)',
+                          : 'Consultar estado del pago',
                     ),
                   ),
                 ],

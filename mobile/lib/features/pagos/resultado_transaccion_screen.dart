@@ -4,6 +4,8 @@ import '../../models/api_models.dart';
 import '../../repositories/app_state_controller.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
+import '../../core/utils/ticket_pdf.dart';
+import '../../widgets/comprobante_pago_no_valido.dart';
 import '../../widgets/status_badge.dart';
 
 class ResultadoTransaccionArgs {
@@ -76,7 +78,11 @@ class _ResultadoTransaccionScreenState
             estado: res.estado,
             codigoRespuesta: res.codigoInterno,
             mensaje: res.mensaje,
-            fechaHora: DateTime.now().toIso8601String(),
+            fechaHora: res.fechaOperacion ?? DateTime.now().toIso8601String(),
+            codigoProveedor: res.codigoProveedor,
+            numAutorizacion: res.numAutorizacion,
+            leyendaProducto: widget.args.producto.legend,
+            comprobante: res.comprobante,
           ),
         );
       }
@@ -115,15 +121,24 @@ class _ResultadoTransaccionScreenState
       color = AppColors.danger;
       titulo = 'Pago Rechazado';
     }
+    final p = widget.args.producto;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Etapa 5: Resultado de Transacción'),
+        title: const Text('Resultado del pago'),
         automaticallyImplyLeading: false,
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          if (estado == 'RECHAZADO' && _currentResponse.comprobante != null)
+            ComprobantePagoNoValido(
+              comprobante: _currentResponse.comprobante!,
+              servicio: '${p.servicio} — ${p.producto}',
+              cuenta: widget.args.numCuenta,
+              referencia: widget.args.referencia,
+              leyendaProducto: p.legend,
+            ),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -176,6 +191,12 @@ class _ResultadoTransaccionScreenState
                     'Importe',
                     AppFormatters.formatCurrency(_currentResponse.monto),
                   ),
+                  if (_currentResponse.numAutorizacion != null)
+                    _InfoRow('N° de autorización (GestoPago)', _currentResponse.numAutorizacion!),
+                  if (estado == 'APLICADO' && p.legend.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(p.legend, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+                  ],
                   if (_errorMsg != null) ...[
                     const SizedBox(height: 12),
                     Text(
@@ -191,9 +212,29 @@ class _ResultadoTransaccionScreenState
                       icon: const Icon(Icons.sync),
                       label: Text(
                         _conciliando
-                            ? 'Consultando confirmTx.do...'
-                            : 'Conciliar Estado con Proveedor',
+                            ? 'Consultando el estado...'
+                            : 'Consultar estado del pago',
                       ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  if (estado == 'APLICADO' && _currentResponse.upc.isNotEmpty) ...[
+                    OutlinedButton.icon(
+                      onPressed: () => compartirTicket(
+                        context,
+                        TicketPago.pagoAplicado(
+                          upc: _currentResponse.upc,
+                          fechaHora: _currentResponse.fechaOperacion,
+                          servicio: '${p.servicio} — ${p.producto}',
+                          monto: _currentResponse.monto,
+                          numAutorizacion: _currentResponse.numAutorizacion,
+                          cuenta: 'N° ${widget.args.numCuenta}',
+                          referencia: widget.args.referencia,
+                          leyendaProducto: p.legend,
+                        ),
+                      ),
+                      icon: const Icon(Icons.download),
+                      label: const Text('Descargar ticket PDF'),
                     ),
                     const SizedBox(height: 10),
                   ],
