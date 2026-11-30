@@ -50,10 +50,15 @@ class _SegundoFactorScreenState extends State<SegundoFactorScreen> {
     } else {
       _metodo = widget.pendiente.metodoSugerido ??
           (widget.pendiente.metodos.isNotEmpty ? widget.pendiente.metodos.first : 'TOTP');
-      _aviso = widget.pendiente.mensaje;
-      if (_metodo == 'EMAIL') {
-        _correoEnviado = true;
-        _iniciarEspera();
+      if (widget.pendiente.correoEnviado == false) {
+        // El proveedor no confirmó el correo: se informa como error (nunca como «código enviado») y se puede reenviar ya.
+        _error = widget.pendiente.mensaje ?? 'No pudimos enviar el código a tu correo. Usa «Reenviar código».';
+      } else {
+        _aviso = widget.pendiente.mensaje;
+        if (_metodo == 'EMAIL') {
+          _correoEnviado = true;
+          _iniciarEspera();
+        }
       }
     }
   }
@@ -246,7 +251,10 @@ class _SegundoFactorScreenState extends State<SegundoFactorScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(_metodo == 'TOTP' ? 'Código de Google Authenticator' : 'Código enviado a tu correo',
+        Text(
+            _metodo == 'TOTP'
+                ? 'Código de Google Authenticator'
+                : (_correoEnviado ? 'Código enviado a tu correo' : 'No pudimos enviar el código'),
             style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
         Text(

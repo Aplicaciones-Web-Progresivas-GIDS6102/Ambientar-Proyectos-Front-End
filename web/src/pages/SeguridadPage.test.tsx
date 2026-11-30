@@ -94,6 +94,26 @@ describe('Pantallas del segundo factor', () => {
     expect(html).not.toContain('Usar Google Authenticator');
   });
 
+  it('si el proveedor no confirmó el correo, lo dice como error y permite reenviar de inmediato', () => {
+    const html = renderToStaticMarkup(
+      <VerificacionSegundoFactor
+        pendiente={{
+          ...PENDIENTE_TOTP,
+          metodos: ['EMAIL'],
+          metodoSugerido: 'EMAIL',
+          correoEnviado: false,
+          mensaje: 'No pudimos enviar el código a tu correo en este momento. Usa «Reenviar código».',
+        }}
+        onAutenticado={noop}
+        onCancelar={noop}
+      />
+    );
+    expect(html).toContain('No pudimos enviar el código');
+    expect(html).not.toContain('Código enviado a tu correo');
+    expect(html).toContain('role="alert"');
+    expect(html).toMatch(/>\s*Reenviar código\s*</);
+  });
+
   it('sin ningún método obliga a configurar uno (correo o Google Authenticator)', () => {
     const html = renderToStaticMarkup(
       <ConfiguracionSegundoFactor

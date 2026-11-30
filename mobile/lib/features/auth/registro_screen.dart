@@ -9,6 +9,7 @@ import '../../core/utils/registro_validators.dart';
 import '../../models/registro_models.dart';
 import '../../repositories/app_state_controller.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/indicador_fortaleza.dart';
 
 /// Registro integral en 5 etapas (igual que la web). Un único envío a POST /api/v1/registro crea cliente,
 /// domicilio, información laboral, cuenta con saldo inicial y usuario, en una sola transacción.
@@ -317,12 +318,25 @@ class _RegistroScreenState extends State<RegistroScreen> {
       bool password = false,
       List<TextInputFormatter>? formatters,
       TextCapitalization mayusculas = TextCapitalization.none}) {
+    if (password) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: CampoContrasena(
+          campoKey: campo,
+          controller: _ctrl[campo],
+          etiqueta: obligatorio ? '$etiqueta *' : etiqueta,
+          ayuda: ayuda,
+          error: _errorDe(campo),
+          maxLength: maxLength,
+          onChanged: (v) => _actualizar(campo, v),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: _ctrl[campo],
         readOnly: readOnly,
-        obscureText: password,
         keyboardType: teclado,
         maxLength: maxLength,
         inputFormatters: formatters,
@@ -540,7 +554,11 @@ class _RegistroScreenState extends State<RegistroScreen> {
   Widget _etapa4() {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _texto('username', 'Nombre de usuario', ayuda: '4 a 50 caracteres, sin espacios', maxLength: 50),
-      _texto('password', 'Contraseña', ayuda: 'Mínimo 6 caracteres', password: true, maxLength: 100),
+      _texto('password', 'Contraseña',
+          ayuda: 'Mínimo 8 caracteres (recomendado 12+), con mayúscula, minúscula, número y carácter especial',
+          password: true,
+          maxLength: 100),
+      IndicadorFortaleza(password: _form['password'] ?? '', datosPersonales: datosPersonalesContrasena(_form)),
       _texto('confirmacionPassword', 'Confirmar contraseña', password: true, maxLength: 100),
     ]);
   }

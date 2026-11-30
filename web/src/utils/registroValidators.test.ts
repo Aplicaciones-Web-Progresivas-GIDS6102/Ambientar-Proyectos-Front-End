@@ -49,8 +49,8 @@ const COMPLETO: RegistroForm = {
   rangoSalarialClave: 'RS02',
   ingresoMensual: '15000',
   username: 'juanp',
-  password: 'secreto1',
-  confirmacionPassword: 'secreto1',
+  password: 'Mx#9vLq2Tz',
+  confirmacionPassword: 'Mx#9vLq2Tz',
 };
 
 describe('Validación de nombres y apellidos (3 a 62 caracteres)', () => {
@@ -135,7 +135,10 @@ describe('Stepper: no se avanza con errores y los datos se conservan', () => {
   it('valida credenciales: usuario 4-50 sin espacios, contraseña mínima de 6 y confirmación', () => {
     expect(validarCampo('username', { ...COMPLETO, username: 'abc' })).toContain('entre 4 y 50');
     expect(validarCampo('username', { ...COMPLETO, username: 'juan perez' })).toContain('sin espacios');
-    expect(validarCampo('password', { ...COMPLETO, password: '12345' })).toContain('al menos 6');
+    expect(validarCampo('password', { ...COMPLETO, password: '12345' })).toContain('Al menos 8 caracteres');
+    expect(validarCampo('password', { ...COMPLETO, password: 'Password123!' })).toContain('común o predecible');
+    expect(validarCampo('password', { ...COMPLETO, password: 'Juanp#9vLq2' })).toContain('usuario, nombre ni correo');
+    expect(validarCampo('password', { ...COMPLETO, password: 'Mx#9vLq2Tz' })).toBeUndefined();
     expect(validarCampo('confirmacionPassword', { ...COMPLETO, confirmacionPassword: 'x' })).toContain('no coinciden');
   });
 
@@ -176,7 +179,7 @@ describe('Envío único y errores del backend', () => {
       ingresoMensual: 15000,
       ocupacion: 'Investigadores y profesionistas',
     });
-    expect(solicitud.credenciales).toEqual({ username: 'juanp', password: 'secreto1', confirmacionPassword: 'secreto1' });
+    expect(solicitud.credenciales).toEqual({ username: 'juanp', password: 'Mx#9vLq2Tz', confirmacionPassword: 'Mx#9vLq2Tz' });
   });
 
   it('asigna los errores de validación del backend a cada campo', () => {

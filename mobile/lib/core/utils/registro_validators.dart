@@ -3,6 +3,11 @@
 // El backend vuelve a validar todo al enviar.
 
 import '../../models/registro_models.dart';
+import 'password_policy.dart';
+
+/// Datos que la contraseña no debe contener (mismo criterio que el backend y la web).
+List<String> datosPersonalesContrasena(Map<String, String> f) =>
+    ['username', 'correo', 'nombre', 'apellidoPaterno'].map((c) => (f[c] ?? '').trim()).toList();
 
 /// Campos del formulario, agrupados por etapa del stepper.
 class CamposRegistro {
@@ -181,9 +186,8 @@ String? validarCampo(String campo, Map<String, String> f, [ContextoValidacion ct
       if (v.length < 4 || v.length > 50) return 'El usuario debe tener entre 4 y 50 caracteres.';
       return _usuario.hasMatch(v) ? null : 'El usuario solo admite letras, números, punto, guion y guion bajo, sin espacios.';
     case 'password':
-      if (v.isEmpty) return 'La contraseña es obligatoria.';
-      if (v.length < 6) return 'La contraseña debe tener al menos 6 caracteres.';
-      return v.length > 100 ? 'La contraseña no puede exceder 100 caracteres.' : null;
+      // No se recorta: los espacios al inicio o al final son parte de la política
+      return errorContrasena(v, datosPersonalesContrasena(f));
     case 'confirmacionPassword':
       if (v.isEmpty) return 'Confirma tu contraseña.';
       return v == f['password'] ? null : 'Las contraseñas no coinciden.';

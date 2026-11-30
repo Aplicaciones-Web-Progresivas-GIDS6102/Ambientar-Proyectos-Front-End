@@ -3,6 +3,15 @@ import {
   RangoSalarialDTO,
   RegistroClienteRequestDTO,
 } from '../interfaces/api.types';
+import { errorContrasena } from './passwordPolicy';
+
+/** Datos que la contraseña no debe contener (mismo criterio que el backend). */
+export const datosPersonalesContrasena = (form: Pick<RegistroForm, 'username' | 'correo' | 'nombre' | 'apellidoPaterno'>) => [
+  form.username.trim(),
+  form.correo.trim(),
+  form.nombre.trim(),
+  form.apellidoPaterno.trim(),
+];
 
 /**
  * Reglas de validación del registro integral. Reproducen las validaciones Bean Validation del backend
@@ -299,9 +308,8 @@ export function validarCampo(
         ? undefined
         : 'El usuario solo admite letras, números, punto, guion y guion bajo, sin espacios.';
     case 'password':
-      if (!v) return 'La contraseña es obligatoria.';
-      if (v.length < 6) return 'La contraseña debe tener al menos 6 caracteres.';
-      return v.length > 100 ? 'La contraseña no puede exceder 100 caracteres.' : undefined;
+      // No se recorta: los espacios al inicio o al final son parte de la política
+      return errorContrasena(form.password, datosPersonalesContrasena(form));
     case 'confirmacionPassword':
       if (!v) return 'Confirma tu contraseña.';
       return v === form.password ? undefined : 'Las contraseñas no coinciden.';

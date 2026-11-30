@@ -83,14 +83,17 @@ export const VerificacionSegundoFactor: React.FC<Props> = ({ pendiente, onAutent
   const metodos = pendiente.metodos ?? [];
   const [metodo, setMetodo] = useState<MetodoDosFactores>(pendiente.metodoSugerido ?? metodos[0] ?? 'TOTP');
   const [codigo, setCodigo] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [aviso, setAviso] = useState<string | null>(pendiente.mensaje ?? null);
+  // Si el proveedor no confirmó el correo, se muestra como error (nunca como «código enviado»).
+  const envioFallido = pendiente.correoEnviado === false;
+  const [correoEntregado, setCorreoEntregado] = useState(!envioFallido);
+  const [error, setError] = useState<string | null>(envioFallido ? pendiente.mensaje ?? 'No pudimos enviar el código.' : null);
+  const [aviso, setAviso] = useState<string | null>(envioFallido ? null : pendiente.mensaje ?? null);
   const [procesando, setProcesando] = useState(false);
   const [espera, iniciarEspera] = useEsperaReenvio();
 
   useEffect(() => {
     // El backend ya envió el código por correo al iniciar sesión cuando ese es el método sugerido.
-    if (pendiente.metodoSugerido === 'EMAIL') iniciarEspera();
+    if (pendiente.metodoSugerido === 'EMAIL' && !envioFallido) iniciarEspera();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -99,6 +102,7 @@ export const VerificacionSegundoFactor: React.FC<Props> = ({ pendiente, onAutent
     setError(null);
     try {
       const r = await dosFactoresService.enviarCodigoCorreo(pendiente.tokenPendiente as string);
+      setCorreoEntregado(true);
       setAviso(r.mensaje ?? 'Te enviamos un código a tu correo.');
       iniciarEspera();
     } catch (err) {
@@ -149,7 +153,13 @@ export const VerificacionSegundoFactor: React.FC<Props> = ({ pendiente, onAutent
   return (
     <div>
       <Encabezado
-        titulo={metodo === 'TOTP' ? 'Código de Google Authenticator' : 'Código enviado a tu correo'}
+        titulo={
+          metodo === 'TOTP'
+            ? 'Código de Google Authenticator'
+            : correoEntregado
+              ? 'Código enviado a tu correo'
+              : 'No pudimos enviar el código'
+        }
         texto={
           metodo === 'TOTP'
             ? 'Abre Google Authenticator y escribe el código de 6 dígitos de Banco GestoPago.'

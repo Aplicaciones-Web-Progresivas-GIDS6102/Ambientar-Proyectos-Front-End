@@ -16,6 +16,8 @@ class AuthResponse {
   final List<String> metodos;
   final String? metodoSugerido;
   final String? correoEnmascarado;
+  /// false si el proveedor de correo no confirmó el envío del código al iniciar sesión.
+  final bool? correoEnviado;
   final String? mensaje;
 
   const AuthResponse({
@@ -29,6 +31,7 @@ class AuthResponse {
     this.metodos = const [],
     this.metodoSugerido,
     this.correoEnmascarado,
+    this.correoEnviado,
     this.mensaje,
   });
 
@@ -49,6 +52,7 @@ class AuthResponse {
           : const [],
       metodoSugerido: json['metodoSugerido']?.toString(),
       correoEnmascarado: json['correoEnmascarado']?.toString(),
+      correoEnviado: json['correoEnviado'] is bool ? json['correoEnviado'] as bool : null,
       mensaje: json['mensaje']?.toString(),
     );
   }

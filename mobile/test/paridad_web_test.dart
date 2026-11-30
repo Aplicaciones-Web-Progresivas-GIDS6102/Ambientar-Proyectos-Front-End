@@ -45,8 +45,8 @@ Map<String, String> formCompleto() => {
       'rangoSalarialClave': 'RS02',
       'ingresoMensual': '15000',
       'username': 'juanp',
-      'password': 'secreto1',
-      'confirmacionPassword': 'secreto1',
+      'password': 'Mx#9vLq2Tz',
+      'confirmacionPassword': 'Mx#9vLq2Tz',
     };
 
 const rangos = [

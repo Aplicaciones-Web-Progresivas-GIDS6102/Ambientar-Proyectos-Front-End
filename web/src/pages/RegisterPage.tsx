@@ -17,11 +17,13 @@ import { ApiError } from '../services/httpClient';
 import { registroService } from '../services/registroService';
 import { CatalogoRemoto, useCatalogosRegistro } from '../hooks/useCatalogosRegistro';
 import { formatCurrency } from '../utils/formatters';
+import { IndicadorFortaleza, InputContrasena } from '../components/CampoContrasena';
 import {
   aSolicitudClaves,
   CAMPOS_POR_ETAPA,
   CampoRegistro,
   construirSolicitudRegistro,
+  datosPersonalesContrasena,
   ContextoValidacion,
   datosClaveValidos,
   ErroresRegistro,
@@ -787,11 +789,32 @@ export const RegisterPage: React.FC = () => {
                 {textoInput('username', { maxLength: 50, autoComplete: 'username' })}
               </Campo>
               <div className="grid-2">
-                <Campo id="password" label="Contraseña" error={errorDe('password')} hint="Mínimo 6 caracteres">
-                  {textoInput('password', { type: 'password', maxLength: 100, autoComplete: 'new-password' })}
+                <Campo
+                  id="password"
+                  label="Contraseña"
+                  error={errorDe('password')}
+                  hint="Mínimo 8 caracteres (recomendado 12+), con mayúscula, minúscula, número y carácter especial"
+                >
+                  <InputContrasena
+                    className={claseInput('password')}
+                    value={form.password}
+                    onChange={(e) => actualizar('password', e.target.value)}
+                    {...aria('password')}
+                    aria-describedby={[errorDe('password') ? 'password-error' : '', 'fortaleza-contrasena'].filter(Boolean).join(' ')}
+                    maxLength={100}
+                    autoComplete="new-password"
+                  />
+                  <IndicadorFortaleza password={form.password} datosPersonales={datosPersonalesContrasena(form)} />
                 </Campo>
                 <Campo id="confirmacionPassword" label="Confirmar contraseña" error={errorDe('confirmacionPassword')}>
-                  {textoInput('confirmacionPassword', { type: 'password', maxLength: 100, autoComplete: 'new-password' })}
+                  <InputContrasena
+                    className={claseInput('confirmacionPassword')}
+                    value={form.confirmacionPassword}
+                    onChange={(e) => actualizar('confirmacionPassword', e.target.value)}
+                    {...aria('confirmacionPassword')}
+                    maxLength={100}
+                    autoComplete="new-password"
+                  />
                 </Campo>
               </div>
             </section>

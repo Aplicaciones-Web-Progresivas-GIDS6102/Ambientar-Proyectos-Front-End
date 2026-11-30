@@ -33,6 +33,8 @@ export interface AuthResponseDTO {
   metodos?: MetodoDosFactores[];
   metodoSugerido?: MetodoDosFactores;
   correoEnmascarado?: string;
+  /** false si el proveedor de correo no confirmó el envío del código al iniciar sesión. */
+  correoEnviado?: boolean;
   mensaje?: string;
 }
 
