@@ -18,6 +18,7 @@ import { formatCurrency, formatDateTime, getCategoryLabel } from '../utils/forma
 import { ProviderAvatar } from '../components/ProviderAvatar';
 import { StatusBadge } from '../components/StatusBadge';
 import { ComprobantePagoNoValido } from '../components/ComprobantePagoNoValido';
+import { filasRespuestaServicio } from '../utils/ticketPdf';
 
 const PAGE_SIZE = 8;
 
@@ -134,6 +135,7 @@ export const HistorialPage: React.FC = () => {
           codigoProveedor: data.codigoProveedor ?? existing?.codigoProveedor,
           numAutorizacion: data.numAutorizacion ?? existing?.numAutorizacion,
           comprobante: data.comprobante ?? (data.estado === 'RECHAZADO' ? existing?.comprobante : undefined),
+          validacionServicio: data.validacionServicio ?? existing?.validacionServicio,
         };
 
         pagoService.guardarTransaccionRealUsuario(updatedRecord);
@@ -583,6 +585,30 @@ export const HistorialPage: React.FC = () => {
                   </div>
                 )}
               </div>
+              {filasRespuestaServicio(selectedTx.validacionServicio).length > 0 && (
+                <div
+                  aria-label="Validación del servicio"
+                  style={{
+                    marginTop: 8,
+                    padding: '8px 12px',
+                    borderRadius: 8,
+                    border: '1px solid var(--gp-border)',
+                    fontSize: 12.5,
+                  }}
+                >
+                  <div style={{ color: 'var(--gp-text-secondary)', marginBottom: 4 }}>
+                    Validación del servicio GestoPago
+                    {selectedTx.validacionServicio?.codigoRespuesta
+                      ? ` (código ${selectedTx.validacionServicio.codigoRespuesta})`
+                      : ''}
+                  </div>
+                  {filasRespuestaServicio(selectedTx.validacionServicio).map(([k, v]) => (
+                    <div key={k}>
+                      <code>{k}</code>: <strong>{v}</strong>
+                    </div>
+                  ))}
+                </div>
+              )}
               {selectedTx.estado === 'RECHAZADO' && selectedTx.comprobante && (
                 <ComprobantePagoNoValido
                   comprobante={selectedTx.comprobante}

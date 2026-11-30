@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/ticket_pdf.dart';
 import '../../models/api_models.dart';
 import '../../repositories/app_state_controller.dart';
 import '../../theme/app_theme.dart';
@@ -60,6 +61,7 @@ class _DetalleTransaccionScreenState extends State<DetalleTransaccionScreen> {
         numAutorizacion: res.numAutorizacion ?? _tx.numAutorizacion,
         leyendaProducto: _tx.leyendaProducto,
         comprobante: res.comprobante ?? (res.estado == 'RECHAZADO' ? _tx.comprobante : null),
+        validacionServicio: res.validacionServicio ?? _tx.validacionServicio,
       );
       await widget.controller.registrarTransaccion(updated);
       if (!mounted) return;
@@ -188,6 +190,33 @@ class _DetalleTransaccionScreenState extends State<DetalleTransaccionScreen> {
                       ],
                     ),
                   ),
+                  if (filasRespuestaServicio(_tx.validacionServicio).isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      key: const Key('validacion-servicio-historial'),
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(
+                          'Validación del servicio GestoPago'
+                          '${_tx.validacionServicio?.codigoRespuesta != null ? ' (código ${_tx.validacionServicio!.codigoRespuesta})' : ''}',
+                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                        ),
+                        const SizedBox(height: 4),
+                        ...filasRespuestaServicio(_tx.validacionServicio).map((f) => Text.rich(
+                              TextSpan(children: [
+                                TextSpan(text: '${f[0]}: ', style: const TextStyle(fontFamily: 'monospace')),
+                                TextSpan(text: f[1], style: const TextStyle(fontWeight: FontWeight.w700)),
+                              ]),
+                              style: const TextStyle(fontSize: 12.5),
+                            )),
+                      ]),
+                    ),
+                  ],
                   const SizedBox(height: 20),
                   ElevatedButton.icon(
                     onPressed: _sincronizando ? null : _sincronizarConServidor,

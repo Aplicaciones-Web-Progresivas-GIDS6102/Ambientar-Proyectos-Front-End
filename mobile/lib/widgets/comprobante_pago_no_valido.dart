@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/utils/descarga_archivos.dart';
 import '../core/utils/formatters.dart';
+import '../core/utils/leyenda_producto.dart';
 import '../core/utils/ticket_pdf.dart';
 import '../models/api_models.dart';
 import '../theme/app_theme.dart';
@@ -91,18 +92,21 @@ class ComprobantePagoNoValido extends StatelessWidget {
           child: Text(c.leyenda,
               style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w700, fontSize: 12.5)),
         ),
-        if (leyenda != null) ...[
-          const SizedBox(height: 8),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(8)),
-            child: Text.rich(TextSpan(children: [
-              const TextSpan(text: 'Información del producto: ', style: TextStyle(fontWeight: FontWeight.w700)),
-              TextSpan(text: leyenda),
+        const SizedBox(height: 8),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(8)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text.rich(TextSpan(children: [
+              TextSpan(
+                  text: leyenda != null ? '$tituloInformacionProducto: ' : tituloInformacionProducto,
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              if (leyenda != null) TextSpan(text: leyenda),
             ]), style: const TextStyle(fontSize: 12.5)),
-          ),
-        ],
+            const LeyendaProductoWidget(),
+          ]),
+        ),
         if (validacion != null) ...[
           const SizedBox(height: 10),
           const Divider(height: 1),
@@ -139,5 +143,25 @@ class ComprobantePagoNoValido extends StatelessWidget {
         ),
       ]),
     );
+  }
+}
+
+/// Leyenda del producto en letra pequeña (mismo texto que el ticket PDF).
+class LeyendaProductoWidget extends StatelessWidget {
+  const LeyendaProductoWidget({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      for (final bloque in leyendaProducto) ...[
+        const SizedBox(height: 6),
+        Text(bloque.titulo, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+        for (final parrafo in bloque.parrafos)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(parrafo, style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+          ),
+      ],
+    ]);
   }
 }

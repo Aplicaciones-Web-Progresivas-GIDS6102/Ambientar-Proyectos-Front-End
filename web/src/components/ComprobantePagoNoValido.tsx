@@ -3,6 +3,8 @@ import { Download, Info, Printer, XOctagon } from 'lucide-react';
 import { ComprobantePagoDTO } from '../interfaces/api.types';
 import { formatCurrency, formatDateTime } from '../utils/formatters';
 import { descargarTicketPdf, seccionValidacion, ticketDesdeComprobante, TITULO_VALIDACION } from '../utils/ticketPdf';
+import { TITULO_INFORMACION_PRODUCTO } from '../utils/leyendaProducto';
+import { LeyendaProducto } from './LeyendaProducto';
 
 interface Props {
   comprobante: ComprobantePagoDTO;
@@ -88,25 +90,24 @@ export const ComprobantePagoNoValido: React.FC<Props> = ({ comprobante, servicio
       >
         {comprobante.leyenda}
       </p>
-      {leyenda && (
-        <div
-          style={{
-            display: 'flex',
-            gap: 8,
-            marginTop: 10,
-            padding: 10,
-            borderRadius: 8,
-            backgroundColor: 'var(--gp-surface)',
-            fontSize: 13,
-          }}
-        >
-          <Info size={16} color="var(--gp-primary)" style={{ flexShrink: 0, marginTop: 2 }} />
-          <div>
-            <strong>Información del producto: </strong>
-            {leyenda}
-          </div>
+      <div
+        style={{
+          display: 'flex',
+          gap: 8,
+          marginTop: 10,
+          padding: 10,
+          borderRadius: 8,
+          backgroundColor: 'var(--gp-surface)',
+          fontSize: 13,
+        }}
+      >
+        <Info size={16} color="var(--gp-primary)" style={{ flexShrink: 0, marginTop: 2 }} />
+        <div>
+          <strong>{TITULO_INFORMACION_PRODUCTO}{leyenda ? ': ' : ''}</strong>
+          {leyenda}
+          <LeyendaProducto />
         </div>
-      )}
+      </div>
       {validacion && (
         <section
           aria-label="Información de validación del servicio"

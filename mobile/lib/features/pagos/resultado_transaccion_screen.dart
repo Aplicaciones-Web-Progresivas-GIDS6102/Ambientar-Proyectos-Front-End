@@ -83,6 +83,7 @@ class _ResultadoTransaccionScreenState
             numAutorizacion: res.numAutorizacion,
             leyendaProducto: widget.args.producto.legend,
             comprobante: res.comprobante,
+            validacionServicio: res.validacionServicio,
           ),
         );
       }

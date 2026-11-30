@@ -1,6 +1,7 @@
 import type { jsPDF } from 'jspdf';
 import { ComprobantePagoDTO, ValidacionServicioDTO } from '../interfaces/api.types';
 import { formatCurrency, formatDateTime } from './formatters';
+import { LEYENDA_PRODUCTO, TITULO_INFORMACION_PRODUCTO } from './leyendaProducto';
 
 export interface TicketPago {
   titulo: string;
@@ -22,6 +23,18 @@ export interface SeccionValidacion {
 export const TITULO_VALIDACION = 'INFORMACIÓN DE VALIDACIÓN DEL SERVICIO';
 
 /**
+ * "message" e "isValid" tal como los respondió GestoPago (respuesta guardada, nunca valores fijos).
+ * isValid=false es lo esperado mientras GestoPago no autorice la IP: confirma que se recibió la respuesta.
+ */
+export function filasRespuestaServicio(validacion?: ValidacionServicioDTO): Array<[string, string]> {
+  const filas: Array<[string, string]> = [];
+  if (!validacion) return filas;
+  if (validacion.mensajeProveedor) filas.push(['message', validacion.mensajeProveedor]);
+  if (typeof validacion.isValid === 'boolean') filas.push(['isValid', String(validacion.isValid)]);
+  return filas;
+}
+
+/**
  * Sección de validación del servicio con el UPC y la fecha de la operación original (nunca se generan nuevos).
  * El número de autorización / referencia es el UPC de nuestro sistema: el '-1' de GestoPago no es una autorización.
  */
@@ -38,6 +51,7 @@ export function seccionValidacion(
   ];
   if (validacion.codigoRespuesta) filas.push(['Código de respuesta', validacion.codigoRespuesta]);
   if (validacion.resultado) filas.push(['Resultado de validación', validacion.resultado]);
+  filas.push(...filasRespuestaServicio(validacion));
   return {
     filas,
     leyenda:
@@ -126,7 +140,15 @@ export async function generarTicketPdf(ticket: TicketPago): Promise<jsPDF> {
   const doc = new JsPdf({ unit: 'mm', format: 'letter' });
   const margen = 18;
   const ancho = doc.internal.pageSize.getWidth() - margen * 2;
+  const limite = doc.internal.pageSize.getHeight() - 18;
   let y = 22;
+  /** Pasa a una página nueva si el siguiente bloque no cabe. */
+  const espacio = (alto: number) => {
+    if (y + alto > limite) {
+      doc.addPage();
+      y = 20;
+    }
+  };
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16);
@@ -162,21 +184,10 @@ export async function generarTicketPdf(ticket: TicketPago): Promise<jsPDF> {
     y += lineas.length * 5.5 + 2;
   }
 
-  if (ticket.leyendaProducto) {
-    y += 4;
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(32, 43, 60);
-    doc.text('Información del producto', margen, y);
-    y += 6;
-    doc.setFont('helvetica', 'normal');
-    const lineas = doc.splitTextToSize(textoPdf(ticket.leyendaProducto), ancho);
-    doc.text(lineas, margen, y);
-    y += lineas.length * 5.5;
-  }
-
   if (ticket.validacion) {
     // Sección discreta: tipografía menor y en dos columnas compactas
     y += 7;
+    espacio(14 + ticket.validacion.filas.length * 5.4);
     doc.setDrawColor(226, 232, 240);
     doc.line(margen, y - 4, margen + ancho, y - 4);
     doc.setFont('helvetica', 'bold');
@@ -203,9 +214,45 @@ export async function generarTicketPdf(ticket: TicketPago): Promise<jsPDF> {
     y += lineas.length * 4.2 + 1.5;
   }
 
+
+  // Información del producto: leyenda del catálogo (si existe) y leyenda del producto, en letra pequeña
+  y += 4;
+  espacio(12);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(32, 43, 60);
+  doc.text(textoPdf(TITULO_INFORMACION_PRODUCTO), margen, y);
+  y += 6;
+  if (ticket.leyendaProducto) {
+    doc.setFont('helvetica', 'normal');
+    const lineas = doc.splitTextToSize(textoPdf(ticket.leyendaProducto), ancho);
+    espacio(lineas.length * 5.5);
+    doc.text(lineas, margen, y);
+    y += lineas.length * 5.5 + 2;
+  }
+  doc.setFontSize(8);
+  for (const bloque of LEYENDA_PRODUCTO) {
+    espacio(8);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(32, 43, 60);
+    doc.text(textoPdf(bloque.titulo), margen, y);
+    y += 3.8;
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(90, 100, 115);
+    for (const parrafo of bloque.parrafos) {
+      const lineas = doc.splitTextToSize(textoPdf(parrafo), ancho);
+      espacio(lineas.length * 3.6);
+      doc.text(lineas, margen, y);
+      y += lineas.length * 3.6 + 0.8;
+    }
+    y += 1.5;
+  }
+
+  doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(119, 131, 151);
-  doc.text(textoPdf(`Generado el ${formatDateTime(new Date().toISOString())}`), margen, Math.max(y + 12, 250));
+  espacio(10);
+  doc.text(textoPdf(`Generado el ${formatDateTime(new Date().toISOString())}`), margen, Math.min(Math.max(y + 8, 250), limite));
   return doc;
 }
 

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ComprobantePagoDTO, ValidacionServicioDTO } from '../interfaces/api.types';
-import { descargarTicketPdf, generarTicketPdf, seccionValidacion, ticketDesdeComprobante, ticketPagoAplicado } from './ticketPdf';
+import { descargarTicketPdf, filasRespuestaServicio, generarTicketPdf, seccionValidacion, ticketDesdeComprobante, ticketPagoAplicado } from './ticketPdf';
+import { LEYENDA_PRODUCTO } from './leyendaProducto';
 import { FORMULARIO_VACIO, validarCampo } from './registroValidators';
 import { formatDateTime } from './formatters';
 
@@ -8,6 +9,7 @@ const VALIDACION_05: ValidacionServicioDTO = {
   codigoRespuesta: '05',
   resultado: 'No validado',
   validacionCompletada: false,
+  isValid: false,
   mensajeProveedor: 'Origen Valido',
   leyenda:
     'La respuesta del servicio Gesto Pago fue recibida y procesada. El resultado de validación corresponde a la respuesta proporcionada por el proveedor.',
@@ -109,5 +111,44 @@ describe('Domicilio por estado y municipio', () => {
     expect(validarCampo('codigoPostal', { ...base, codigoPostal: '0310' })).toContain('5 dígitos');
     expect(validarCampo('codigoPostal', { ...base, codigoPostal: '03100' })).toBeUndefined();
     expect(validarCampo('codigoPostal', { ...base, codigoPostal: '' })).toBe('El código postal es obligatorio.');
+  });
+});
+
+describe('message, isValid y leyenda del producto', () => {
+  it('muestra message e isValid tal como vienen de la respuesta guardada', () => {
+    const filas = Object.fromEntries(ticketDesdeComprobante(COMPROBANTE).validacion!.filas);
+    expect(filas['message']).toBe('Origen Valido');
+    expect(filas['isValid']).toBe('false');
+    // Valores dinámicos: otro mensaje y true se muestran igual
+    expect(filasRespuestaServicio({ mensajeProveedor: 'Otro', isValid: true })).toEqual([
+      ['message', 'Otro'],
+      ['isValid', 'true'],
+    ]);
+    // Sin datos no se inventa nada
+    expect(filasRespuestaServicio(undefined)).toEqual([]);
+    expect(filasRespuestaServicio({ codigoRespuesta: '05' })).toEqual([]);
+  });
+
+  it('el PDF incluye la leyenda completa en varias páginas si hace falta y conserva los datos', async () => {
+    const doc = await generarTicketPdf(ticketDesdeComprobante(COMPROBANTE));
+    const pdf = doc.output();
+    for (const texto of ['Declaracion bajo protesta de decir verdad', 'Aviso de Privacidad', 'Estimado cliente',
+      'contacto@puntored.mx', 'registro 22477', '(message)', '(Origen Valido)', '(isValid)', '(false)', 'UPC-ORIGINAL-77']) {
+      expect(pdf).toContain(texto);
+    }
+    expect(doc.getNumberOfPages()).toBeGreaterThanOrEqual(1);
+    expect(LEYENDA_PRODUCTO.map((b) => b.titulo)).toEqual([
+      'Declaracion bajo protesta de decir verdad',
+      'Aviso de Privacidad',
+      'Advertencias para evitar fraudes al consumidor:',
+      'Estimado cliente',
+    ]);
+  });
+
+  it('el ticket de pago aplicado también lleva la leyenda', async () => {
+    const doc = await generarTicketPdf(
+      ticketPagoAplicado({ upc: 'UPC-A2', fechaHora: '2026-11-30T09:00:00', servicio: 'ABIB', monto: 50, validacionServicio: VALIDACION_05 })
+    );
+    expect(doc.output()).toContain('Advertencias para evitar fraudes al consumidor:');
   });
 });

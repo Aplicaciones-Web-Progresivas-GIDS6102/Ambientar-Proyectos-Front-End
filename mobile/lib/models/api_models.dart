@@ -239,6 +239,9 @@ class ValidacionServicio {
   final String? codigoRespuesta;
   final String? resultado;
   final bool? validacionCompletada;
+  /// isValid tal como lo respondió GestoPago (false si la IP no está autorizada; no es un error del pago).
+  final bool? isValid;
+  /// message de GestoPago (p. ej. "Origen Valido").
   final String? mensajeProveedor;
   final String? fechaConsulta;
   final String? leyenda;
@@ -247,6 +250,7 @@ class ValidacionServicio {
     this.codigoRespuesta,
     this.resultado,
     this.validacionCompletada,
+    this.isValid,
     this.mensajeProveedor,
     this.fechaConsulta,
     this.leyenda,
@@ -258,6 +262,7 @@ class ValidacionServicio {
       codigoRespuesta: ComprobantePago._texto(json['codigoRespuesta']),
       resultado: ComprobantePago._texto(json['resultado']),
       validacionCompletada: json['validacionCompletada'] is bool ? json['validacionCompletada'] as bool : null,
+      isValid: json['isValid'] is bool ? json['isValid'] as bool : null,
       mensajeProveedor: ComprobantePago._texto(json['mensajeProveedor']),
       fechaConsulta: ComprobantePago._texto(json['fechaConsulta']),
       leyenda: ComprobantePago._texto(json['leyenda']),
@@ -269,6 +274,7 @@ class ValidacionServicio {
         'codigoRespuesta': codigoRespuesta,
         'resultado': resultado,
         'validacionCompletada': validacionCompletada,
+        'isValid': isValid,
         'mensajeProveedor': mensajeProveedor,
         'fechaConsulta': fechaConsulta,
         'leyenda': leyenda,
@@ -436,6 +442,8 @@ class TransaccionRegistro {
   final String? numAutorizacion;
   final String? leyendaProducto;
   final ComprobantePago? comprobante;
+  /// Validación del servicio de GestoPago (message, isValid, código) recibida al realizar la compra.
+  final ValidacionServicio? validacionServicio;
 
   const TransaccionRegistro({
     required this.upc,
@@ -459,6 +467,7 @@ class TransaccionRegistro {
     this.numAutorizacion,
     this.leyendaProducto,
     this.comprobante,
+    this.validacionServicio,
   });
 
   Map<String, dynamic> toJson() => {
@@ -483,6 +492,7 @@ class TransaccionRegistro {
         'numAutorizacion': numAutorizacion,
         'leyendaProducto': leyendaProducto,
         'comprobante': comprobante?.toJson(),
+        'validacionServicio': validacionServicio?.toJson(),
       };
 
   factory TransaccionRegistro.fromJson(Map<String, dynamic> json) {
@@ -507,6 +517,7 @@ class TransaccionRegistro {
       codigoProveedor: json['codigoProveedor']?.toString(),
       numAutorizacion: ComprobantePago._texto(json['numAutorizacion']),
       leyendaProducto: ComprobantePago._texto(json['leyendaProducto']),
+      validacionServicio: ValidacionServicio.fromJson(json['validacionServicio']),
       comprobante: json['comprobante'] is Map<String, dynamic>
           ? ComprobantePago.fromJson(json['comprobante'] as Map<String, dynamic>)
           : null,

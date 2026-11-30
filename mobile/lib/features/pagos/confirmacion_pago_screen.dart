@@ -126,6 +126,7 @@ class _ConfirmacionPagoScreenState extends State<ConfirmacionPagoScreen> {
             numAutorizacion: result.numAutorizacion,
             leyendaProducto: v.producto.legend,
             comprobante: result.comprobante,
+            validacionServicio: result.validacionServicio,
           ),
         );
       }

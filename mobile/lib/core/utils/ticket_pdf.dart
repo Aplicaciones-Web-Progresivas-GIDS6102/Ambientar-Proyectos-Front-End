@@ -5,6 +5,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../../models/api_models.dart';
 import 'formatters.dart';
+import 'leyenda_producto.dart';
 
 const String tituloValidacion = 'INFORMACIÓN DE VALIDACIÓN DEL SERVICIO';
 const String leyendaValidacionPorDefecto = 'La respuesta del servicio Gesto Pago fue recibida y procesada. '
@@ -27,8 +28,16 @@ SeccionValidacion? seccionValidacion(String upc, String? fechaOperacion, Validac
     ['Número de autorización / referencia', upc],
     if (v.codigoRespuesta != null) ['Código de respuesta', v.codigoRespuesta!],
     if (v.resultado != null) ['Resultado de validación', v.resultado!],
+    ...filasRespuestaServicio(v),
   ], v.leyenda ?? leyendaValidacionPorDefecto);
 }
+
+/// "message" e "isValid" tal como los respondió GestoPago (respuesta guardada, nunca valores fijos).
+/// isValid=false es lo esperado mientras GestoPago no autorice la IP: confirma que se recibió la respuesta.
+List<List<String>> filasRespuestaServicio(ValidacionServicio? v) => [
+      if (v?.mensajeProveedor != null) ['message', v!.mensajeProveedor!],
+      if (v?.isValid != null) ['isValid', v!.isValid.toString()],
+    ];
 
 /// Contenido del ticket (mismo que la web): datos reales del comprobante y la leyenda del producto.
 class TicketPago {
@@ -124,58 +133,68 @@ Future<Uint8List> generarTicketPdf(TicketPago t) async {
   final doc = pw.Document(title: textoPdf(t.titulo), author: 'GESTO PAGO');
   final rojo = PdfColor.fromInt(0xFFC81E1E);
   final gris = PdfColor.fromInt(0xFF778397);
+  final grisTexto = PdfColor.fromInt(0xFF5A6473);
+  // Varias páginas: la leyenda del producto es extensa y continúa en la siguiente página si no cabe.
   doc.addPage(
-    pw.Page(
+    pw.MultiPage(
       pageFormat: PdfPageFormat.letter,
       margin: const pw.EdgeInsets.all(40),
-      build: (_) => pw.Column(
-        crossAxisAlignment: pw.CrossAxisAlignment.start,
-        children: [
-          pw.Text('GESTO PAGO', style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
-          pw.SizedBox(height: 6),
-          pw.Text(textoPdf(t.titulo),
-              style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: t.leyendaEstado != null ? rojo : null)),
-          pw.Divider(),
-          ...t.filas.map((f) => pw.Padding(
-                padding: const pw.EdgeInsets.symmetric(vertical: 3),
+      footer: (_) => pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 8),
+        child: pw.Text(textoPdf('Generado el ${AppFormatters.formatDateTime(DateTime.now().toIso8601String())}'),
+            style: pw.TextStyle(fontSize: 9, color: gris)),
+      ),
+      build: (_) => [
+        pw.Text('GESTO PAGO', style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
+        pw.SizedBox(height: 6),
+        pw.Text(textoPdf(t.titulo),
+            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold, color: t.leyendaEstado != null ? rojo : null)),
+        pw.Divider(),
+        ...t.filas.map((f) => pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(vertical: 3),
+              child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                pw.SizedBox(width: 160, child: pw.Text(textoPdf(f[0]), style: pw.TextStyle(color: gris))),
+                pw.Expanded(child: pw.Text(textoPdf(f[1]), style: pw.TextStyle(fontWeight: pw.FontWeight.bold))),
+              ]),
+            )),
+        if (t.leyendaEstado != null) ...[
+          pw.SizedBox(height: 14),
+          pw.Text(textoPdf(t.leyendaEstado!), style: pw.TextStyle(color: rojo, fontWeight: pw.FontWeight.bold)),
+        ],
+        if (t.validacion != null) ...[
+          pw.SizedBox(height: 12),
+          pw.Divider(color: PdfColor.fromInt(0xFFE2E8F0)),
+          pw.Text(textoPdf(tituloValidacion),
+              style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColor.fromInt(0xFF142B4A))),
+          pw.SizedBox(height: 4),
+          ...t.validacion!.filas.map((f) => pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
                 child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-                  pw.SizedBox(width: 160, child: pw.Text(textoPdf(f[0]), style: pw.TextStyle(color: gris))),
-                  pw.Expanded(child: pw.Text(textoPdf(f[1]), style: pw.TextStyle(fontWeight: pw.FontWeight.bold))),
+                  pw.SizedBox(width: 180, child: pw.Text(textoPdf(f[0]), style: pw.TextStyle(fontSize: 9, color: gris))),
+                  pw.Expanded(
+                      child: pw.Text(textoPdf(f[1]), style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold))),
                 ]),
               )),
-          if (t.leyendaEstado != null) ...[
-            pw.SizedBox(height: 14),
-            pw.Text(textoPdf(t.leyendaEstado!), style: pw.TextStyle(color: rojo, fontWeight: pw.FontWeight.bold)),
-          ],
-          if (t.leyendaProducto != null) ...[
-            pw.SizedBox(height: 14),
-            pw.Text(textoPdf('Información del producto'), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-            pw.SizedBox(height: 4),
-            pw.Text(textoPdf(t.leyendaProducto!)),
-          ],
-          if (t.validacion != null) ...[
-            pw.SizedBox(height: 12),
-            pw.Divider(color: PdfColor.fromInt(0xFFE2E8F0)),
-            pw.Text(textoPdf(tituloValidacion),
-                style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColor.fromInt(0xFF142B4A))),
-            pw.SizedBox(height: 4),
-            ...t.validacion!.filas.map((f) => pw.Padding(
-                  padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
-                  child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-                    pw.SizedBox(width: 180, child: pw.Text(textoPdf(f[0]), style: pw.TextStyle(fontSize: 9, color: gris))),
-                    pw.Expanded(
-                        child: pw.Text(textoPdf(f[1]), style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold))),
-                  ]),
-                )),
-            pw.SizedBox(height: 4),
-            pw.Text(textoPdf(t.validacion!.leyenda),
-                style: pw.TextStyle(fontSize: 8.5, color: gris, fontStyle: pw.FontStyle.italic)),
-          ],
-          pw.Spacer(),
-          pw.Text(textoPdf('Generado el ${AppFormatters.formatDateTime(DateTime.now().toIso8601String())}'),
-              style: pw.TextStyle(fontSize: 9, color: gris)),
+          pw.SizedBox(height: 4),
+          pw.Text(textoPdf(t.validacion!.leyenda),
+              style: pw.TextStyle(fontSize: 8.5, color: gris, fontStyle: pw.FontStyle.italic)),
         ],
-      ),
+        pw.SizedBox(height: 14),
+        pw.Text(textoPdf(tituloInformacionProducto), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+        if (t.leyendaProducto != null) ...[
+          pw.SizedBox(height: 4),
+          pw.Text(textoPdf(t.leyendaProducto!)),
+        ],
+        for (final bloque in leyendaProducto) ...[
+          pw.SizedBox(height: 6),
+          pw.Text(textoPdf(bloque.titulo), style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+          for (final parrafo in bloque.parrafos)
+            pw.Padding(
+              padding: const pw.EdgeInsets.only(top: 1.5),
+              child: pw.Text(textoPdf(parrafo), style: pw.TextStyle(fontSize: 8, color: grisTexto)),
+            ),
+        ],
+      ],
     ),
   );
   return doc.save();

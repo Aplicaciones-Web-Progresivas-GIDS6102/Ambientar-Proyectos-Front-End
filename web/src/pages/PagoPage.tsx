@@ -251,6 +251,7 @@ export const PagoPage: React.FC = () => {
           codigoProveedor: txData.codigoProveedor,
           numAutorizacion: txData.numAutorizacion,
           comprobante: txData.comprobante,
+          validacionServicio: txData.validacionServicio,
         });
       }
 
@@ -298,6 +299,7 @@ export const PagoPage: React.FC = () => {
           codigoProveedor: res.data.codigoProveedor,
           numAutorizacion: res.data.numAutorizacion,
           comprobante: res.data.comprobante,
+          validacionServicio: res.data.validacionServicio,
         });
         await refreshCuentas();
       }

@@ -232,6 +232,9 @@ export interface ValidacionServicioDTO {
   /** "Validado" o "No validado". */
   resultado?: string;
   validacionCompletada?: boolean;
+  /** isValid tal como lo respondió GestoPago (false si la IP no está autorizada; no es un error del pago). */
+  isValid?: boolean;
+  /** message de GestoPago (p. ej. "Origen Valido"). */
   mensajeProveedor?: string;
   fechaConsulta?: string;
   leyenda?: string;
@@ -286,6 +289,8 @@ export interface TransaccionRegistro {
   codigoProveedor?: string;
   numAutorizacion?: string;
   comprobante?: ComprobantePagoDTO;
+  /** Validación del servicio de GestoPago (message, isValid, código) recibida al realizar la compra. */
+  validacionServicio?: ValidacionServicioDTO;
 }
 
 // ───────────────── 6. Registro integral y catálogos (/api/v1/registro, /api/v1/catalogos) ─────────────────
