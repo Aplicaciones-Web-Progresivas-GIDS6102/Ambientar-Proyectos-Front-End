@@ -17,7 +17,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _usernameCtrl = TextEditingController();
+  final _correoCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   bool _obscurePassword = true;
   bool _loading = false;
@@ -25,7 +25,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
-    _usernameCtrl.dispose();
+    _correoCtrl.dispose();
     _passwordCtrl.dispose();
     super.dispose();
   }
@@ -38,7 +38,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() => _loading = true);
     try {
-      final auth = await widget.controller.login(_usernameCtrl.text.trim(), _passwordCtrl.text);
+      final auth = await widget.controller.login(_correoCtrl.text.trim(), _passwordCtrl.text);
       if (!mounted) return;
       if (auth.autenticado) {
         Navigator.pushReplacementNamed(context, AppRoutes.mainShell);
@@ -154,7 +154,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             const SizedBox(height: 4),
                             const Text(
-                              'Utiliza las mismas credenciales de tu plataforma web.',
+                              'Ingresa el correo electrónico y la contraseña de tu cuenta.',
                               style: TextStyle(
                                 fontSize: 13,
                                 color: AppColors.textSecondary,
@@ -201,16 +201,23 @@ class _LoginScreenState extends State<LoginScreen> {
                             ],
 
                             TextFormField(
-                              controller: _usernameCtrl,
+                              controller: _correoCtrl,
                               enabled: !_loading,
+                              keyboardType: TextInputType.emailAddress,
+                              autofillHints: const [AutofillHints.email],
+                              textInputAction: TextInputAction.next,
                               decoration: const InputDecoration(
-                                labelText: 'Usuario',
-                                hintText: 'Ej. usuario_demo',
-                                prefixIcon: Icon(Icons.person_outline),
+                                labelText: 'Correo electrónico',
+                                hintText: 'Ej. nombre@dominio.com',
+                                prefixIcon: Icon(Icons.mail_outline),
                               ),
+                              // Mismas reglas que la web (LoginPage): obligatorio, máximo 100 y formato de correo.
                               validator: (val) {
-                                if (val == null || val.trim().isEmpty) {
-                                  return 'Ingrese su nombre de usuario.';
+                                final correo = (val ?? '').trim();
+                                if (correo.isEmpty) return 'Ingrese su correo electrónico.';
+                                if (correo.length > 100) return 'El correo no puede exceder 100 caracteres.';
+                                if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$').hasMatch(correo)) {
+                                  return 'Ingrese un correo electrónico válido, por ejemplo nombre@dominio.com.';
                                 }
                                 return null;
                               },
@@ -265,7 +272,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: 14),
                             TextButton(
                               onPressed: _loading ? null : _abrirRegistro,
-                              child: const Text('¿No tienes cuenta? Regístrate'),
+                              child: const Text('¿Deseas registrar otro cliente o usuario? Registrar cliente / usuario',
+                                  textAlign: TextAlign.center),
                             ),
                           ],
                         ),

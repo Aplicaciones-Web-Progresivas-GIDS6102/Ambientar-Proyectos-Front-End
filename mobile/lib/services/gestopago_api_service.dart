@@ -35,15 +35,15 @@ class GestoPagoApiService {
     );
   }
 
-  /// POST /auth/login
+  /// POST /auth/login (primer factor): inicia sesión con el CORREO electrónico, igual que la web.
   Future<AuthResponse> login({
-    required String username,
+    required String correo,
     required String password,
   }) async {
     final res = await apiClient.post(
       '/auth/login',
       body: {
-        'username': username.trim(),
+        'correo': correo.trim(),
         'password': password,
       },
       requiresAuth: false,

@@ -677,8 +677,7 @@ export const PagoPage: React.FC = () => {
                 Validando referencia y enviando código de comprobación 2FA...
               </h3>
               <p style={{ fontSize: 13.5, color: 'var(--gp-text-secondary)' }}>
-                Comunicándose con <code>POST /api/v1/gestopago/pagos/solicitar-2fa</code> para
-                validar tu cuenta, saldo y enviar el código de 6 dígitos por correo vía Brevo.
+                Estamos validando tu cuenta y tu saldo, y enviando el código de 6 dígitos a tu correo.
               </p>
             </div>
           )}
@@ -930,7 +929,7 @@ export const PagoPage: React.FC = () => {
               }}
             >
               <span>Resumen de la Operación</span>
-              <span>Cifrado AES-CBC / GestoPago</span>
+              <span>Pago cifrado</span>
             </div>
 
             <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 12, fontSize: 14 }}>
@@ -1094,7 +1093,7 @@ export const PagoPage: React.FC = () => {
               </h2>
               <p style={{ fontSize: 14, color: 'var(--gp-text-secondary)', marginTop: 4 }}>
                 {resultadoPago.mensaje ||
-                  'El proveedor reportó espera de confirmación. No se ha descontado tu saldo hasta confirmar el estado con confirmTx.do.'}
+                  'El proveedor reportó espera de confirmación. No se ha descontado tu saldo hasta confirmar el estado del pago.'}
               </p>
             </div>
           )}
@@ -1219,8 +1218,8 @@ export const PagoPage: React.FC = () => {
                 <RefreshCw size={16} />
                 <span>
                   {conciliando
-                    ? 'Consultando confirmTx.do...'
-                    : 'Conciliar Estado con Proveedor (confirmTx.do)'}
+                    ? 'Consultando el estado...'
+                    : 'Consultar estado del pago'}
                 </span>
               </button>
             )}

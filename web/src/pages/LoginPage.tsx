@@ -144,8 +144,8 @@ export const LoginPage: React.FC = () => {
             }}
           >
             Consulta el catálogo oficial de Gesto Pago, verifica referencias, recibe tu código de
-            comprobación en dos pasos (2FA) por correo electrónico y ejecuta tus pagos con cifrado
-            AES.
+            comprobación en dos pasos (2FA) por correo electrónico y ejecuta tus pagos de forma
+            cifrada.
           </p>
         </div>
 
@@ -164,12 +164,11 @@ export const LoginPage: React.FC = () => {
           <ShieldCheck size={24} color="#19B6A4" style={{ flexShrink: 0, marginTop: 2 }} />
           <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.82)' }}>
             <div style={{ fontWeight: 700, color: '#FFFFFF', marginBottom: 4 }}>
-              ¿Dónde se solicita el código de verificación en 2 pasos (2FA)?
+              Verificación en dos pasos
             </div>
-            Al iniciar sesión obtienes tu token JWT. Cuando seleccionas un servicio en{' '}
-            <strong>Realizar un Pago</strong> y validas tu referencia (Etapa 3), el sistema envía el
-            código de 6 dígitos a tu correo (<code>rmm.che@gmail.com</code>) y habilita la casilla
-            para ingresarlo.
+            Al iniciar sesión, después de tu contraseña te pediremos el código de Google Authenticator
+            o el que enviamos a tu correo. Al pagar un servicio también recibirás un código de 6 dígitos
+            en tu correo para autorizarlo.
           </div>
         </div>
       </div>
@@ -194,13 +193,13 @@ export const LoginPage: React.FC = () => {
           <>
           <div style={{ marginBottom: 20 }}>
             <span className="badge badge-info" style={{ marginBottom: 10 }}>
-              Acceso Seguro JWT
+              Acceso seguro
             </span>
             <h2 style={{ fontSize: 24, fontWeight: 800, color: 'var(--gp-text-main)' }}>
               Iniciar Sesión
             </h2>
             <p style={{ fontSize: 13.5, color: 'var(--gp-text-secondary)', marginTop: 4 }}>
-              Ingresa tu usuario y contraseña asociados a tu cuenta bancaria.
+              Ingresa el correo electrónico y la contraseña de tu cuenta.
             </p>
           </div>
 

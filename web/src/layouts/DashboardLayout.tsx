@@ -103,7 +103,7 @@ export const DashboardLayout: React.FC = () => {
           >
             <ShieldCheck size={18} color="#19B6A4" style={{ flexShrink: 0 }} />
             <div>
-              <div style={{ fontWeight: 600, color: '#FFFFFF' }}>Sesión Protegida JWT</div>
+              <div style={{ fontWeight: 600, color: '#FFFFFF' }}>Sesión protegida</div>
               <div>Cierre automático tras 5 min de inactividad</div>
             </div>
           </div>

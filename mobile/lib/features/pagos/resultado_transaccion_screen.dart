@@ -125,7 +125,7 @@ class _ResultadoTransaccionScreenState
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Resultado del pago'),
+        title: const Text('5. Resultado'),
         automaticallyImplyLeading: false,
       ),
       body: ListView(

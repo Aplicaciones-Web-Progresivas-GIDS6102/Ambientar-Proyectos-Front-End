@@ -15,7 +15,7 @@ class ServicioDetalleScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Etapa 1: Detalle del Servicio'),
+        title: const Text('1. Compañía y paquete'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),

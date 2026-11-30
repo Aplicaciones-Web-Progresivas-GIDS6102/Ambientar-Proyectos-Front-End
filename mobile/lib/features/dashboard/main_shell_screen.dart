@@ -5,6 +5,7 @@ import '../catalogo/catalogo_screen.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../historial/historial_screen.dart';
 import '../perfil/perfil_screen.dart';
+import '../perfil/seguridad_screen.dart';
 
 /// Contenedor de Navegación Móvil con Barra Inferior Obligatoria:
 /// 1. Inicio (Dashboard)
@@ -57,6 +58,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
       ),
       CatalogoScreen(controller: widget.controller),
       HistorialScreen(controller: widget.controller),
+      SeguridadScreen(controller: widget.controller),
       PerfilScreen(controller: widget.controller),
     ];
 
@@ -72,17 +74,22 @@ class _MainShellScreenState extends State<MainShellScreen> {
           NavigationDestination(
             icon: Icon(Icons.dashboard_outlined),
             selectedIcon: Icon(Icons.dashboard),
-            label: 'Inicio',
+            label: 'Panel',
           ),
           NavigationDestination(
             icon: Icon(Icons.grid_view_outlined),
             selectedIcon: Icon(Icons.grid_view_rounded),
-            label: 'Servicios',
+            label: 'Pagar',
           ),
           NavigationDestination(
             icon: Icon(Icons.receipt_long_outlined),
             selectedIcon: Icon(Icons.receipt_long),
             label: 'Historial',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.lock_outline),
+            selectedIcon: Icon(Icons.lock),
+            label: 'Seguridad',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),

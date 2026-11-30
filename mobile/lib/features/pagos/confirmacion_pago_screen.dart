@@ -35,7 +35,37 @@ class ConfirmacionPagoScreen extends StatefulWidget {
 class _ConfirmacionPagoScreenState extends State<ConfirmacionPagoScreen> {
   final _otpCtrl = TextEditingController();
   bool _submitting = false;
+  bool _reenviando = false;
   String? _errorMsg;
+
+  /// Igual que "Reenviar código 2FA" de la web: solicita un nuevo código para la misma operación.
+  Future<void> _reenviarCodigo() async {
+    if (_reenviando || _submitting) return;
+    setState(() {
+      _reenviando = true;
+      _errorMsg = null;
+    });
+    final v = widget.args.validacionArgs;
+    try {
+      final res = await widget.controller.apiService.solicitar2FA(
+        numCuenta: v.numCuenta,
+        idServicio: v.producto.idServicio,
+        idProducto: v.producto.idProducto,
+        monto: v.monto,
+        telefono: v.telefono,
+        referencia: v.referencia,
+      );
+      _otpCtrl.clear();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Enviamos un nuevo código a ${res.correoEnmascarado}.')),
+      );
+    } catch (e) {
+      if (mounted) setState(() => _errorMsg = e.toString());
+    } finally {
+      if (mounted) setState(() => _reenviando = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -126,7 +156,7 @@ class _ConfirmacionPagoScreenState extends State<ConfirmacionPagoScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Etapa 4: Confirmación de Pago'),
+        title: const Text('4. Confirmación de pago'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
@@ -196,7 +226,17 @@ class _ConfirmacionPagoScreenState extends State<ConfirmacionPagoScreen> {
                       prefixIcon: Icon(Icons.security),
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: (_submitting || _reenviando) ? null : _reenviarCodigo,
+                      icon: _reenviando
+                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.refresh, size: 18),
+                      label: const Text('Reenviar código 2FA'),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
 
                   ElevatedButton.icon(
                     onPressed: _submitting ? null : _confirmarPago,

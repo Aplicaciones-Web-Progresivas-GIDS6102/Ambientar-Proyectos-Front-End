@@ -82,7 +82,7 @@ class _ValidacionReferenciaScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Etapa 3: Verificación de Referencia'),
+        title: const Text('3. Verificación y código 2FA'),
       ),
       body: Padding(
         padding: const EdgeInsets.all(20),

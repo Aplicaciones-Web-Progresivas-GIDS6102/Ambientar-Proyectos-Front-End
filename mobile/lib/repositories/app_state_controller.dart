@@ -74,9 +74,9 @@ class AppStateController extends ChangeNotifier {
 
   /// Primer factor. Devuelve la respuesta del backend: si no está AUTENTICADO, la sesión NO se inicia y la UI
   /// debe completar el segundo factor con [completarLogin].
-  Future<AuthResponse> login(String username, String password) async {
+  Future<AuthResponse> login(String correo, String password) async {
     _sessionExpiredAlert = null;
-    final auth = await apiService.login(username: username, password: password);
+    final auth = await apiService.login(correo: correo, password: password);
     if (auth.autenticado) {
       await completarLogin(auth);
     }

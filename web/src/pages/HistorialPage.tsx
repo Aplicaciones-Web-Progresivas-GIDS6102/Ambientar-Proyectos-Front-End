@@ -190,12 +190,11 @@ export const HistorialPage: React.FC = () => {
           <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 700 }}>
-              Sincronización de Historial y Consulta en Vivo por Folio UPC
+              Tus pagos y consulta por folio UPC
             </div>
             <div>
-              Se muestran todas las operaciones reales ejecutadas por tu usuario y puedes verificar o
-              conciliar cualquier folio UPC directamente contra la base de datos del backend mediante{' '}
-              <code>POST /api/v1/gestopago/pagos/confirmar/&#123;upc&#125;</code>.
+              Aquí ves las operaciones que realizaste y puedes consultar el estado actualizado de cualquier
+              pago con su folio UPC.
             </div>
           </div>
         </div>
@@ -214,11 +213,10 @@ export const HistorialPage: React.FC = () => {
         >
           <div>
             <div style={{ fontSize: 14, fontWeight: 700 }}>
-              Verificar o Conciliar Folio UPC en el Servidor
+              Consultar un pago por folio UPC
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--gp-text-secondary)' }}>
-              Consulta el estado real de una transacción registrada en PostgreSQL / GestoPago (
-              <code>confirmTx.do</code>)
+              Consulta el estado actualizado de un pago con GestoPago.
             </div>
           </div>
 
@@ -613,7 +611,7 @@ export const HistorialPage: React.FC = () => {
               >
                 <RefreshCw size={15} />
                 <span>
-                  {conciliandoUpc ? 'Verificando...' : 'Sincronizar Estado con Backend'}
+                  {conciliandoUpc ? 'Verificando...' : 'Consultar estado del pago'}
                 </span>
               </button>
 

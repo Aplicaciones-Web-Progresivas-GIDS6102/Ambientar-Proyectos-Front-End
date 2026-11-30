@@ -81,7 +81,7 @@ class _IngresoReferenciaScreenState extends State<IngresoReferenciaScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Etapa 2: Ingreso de Referencia'),
+        title: const Text('2. Número o referencia'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
