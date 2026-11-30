@@ -49,7 +49,68 @@ class GestoPagoApiService {
     ) as Map<String, dynamic>;
 
     final auth = AuthResponse.fromJson(res);
-    apiClient.setToken(auth.token);
+    // El JWT solo se usa cuando se completaron ambos factores.
+    if (auth.autenticado) {
+      apiClient.setToken(auth.token);
+    }
+    return auth;
+  }
+
+  /// POST /auth/2fa/correo/enviar: envía (o reenvía) el código de verificación al correo.
+  Future<AuthResponse> enviarCodigoCorreo2fa(String tokenPendiente) async {
+    final res = await apiClient.post(
+      '/auth/2fa/correo/enviar',
+      body: {'tokenPendiente': tokenPendiente},
+      requiresAuth: false,
+    ) as Map<String, dynamic>;
+    return AuthResponse.fromJson(res);
+  }
+
+  /// POST /auth/2fa/verificar: valida el código TOTP o del correo; si es correcto devuelve el JWT de acceso.
+  Future<AuthResponse> verificar2fa({
+    required String tokenPendiente,
+    required String metodo,
+    required String codigo,
+  }) async {
+    final res = await apiClient.post(
+      '/auth/2fa/verificar',
+      body: {'tokenPendiente': tokenPendiente, 'metodo': metodo, 'codigo': codigo},
+      requiresAuth: false,
+    ) as Map<String, dynamic>;
+    final auth = AuthResponse.fromJson(res);
+    if (auth.autenticado) apiClient.setToken(auth.token);
+    return auth;
+  }
+
+  /// POST /auth/2fa/totp/configurar: QR para vincular Google Authenticator (configuración obligatoria).
+  Future<TotpConfiguracion> configurarTotp2fa(String tokenPendiente) async {
+    final res = await apiClient.post(
+      '/auth/2fa/totp/configurar',
+      body: {'tokenPendiente': tokenPendiente},
+      requiresAuth: false,
+    ) as Map<String, dynamic>;
+    return TotpConfiguracion.fromJson((res['data'] as Map<String, dynamic>?) ?? const {});
+  }
+
+  /// POST /auth/2fa/activar: activa el primer segundo factor; si es correcto devuelve el JWT de acceso.
+  Future<AuthResponse> activar2fa({
+    required String tokenPendiente,
+    required String metodo,
+    required String codigo,
+    String? codigoCorreo,
+  }) async {
+    final res = await apiClient.post(
+      '/auth/2fa/activar',
+      body: {
+        'tokenPendiente': tokenPendiente,
+        'metodo': metodo,
+        'codigo': codigo,
+        if (codigoCorreo != null) 'codigoCorreo': codigoCorreo,
+      },
+      requiresAuth: false,
+    ) as Map<String, dynamic>;
+    final auth = AuthResponse.fromJson(res);
+    if (auth.autenticado) apiClient.setToken(auth.token);
     return auth;
   }
 

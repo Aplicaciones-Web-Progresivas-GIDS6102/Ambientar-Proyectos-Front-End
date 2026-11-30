@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../repositories/app_state_controller.dart';
 import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
+import 'segundo_factor_screen.dart';
 
 /// 2. Pantalla de Inicio de Sesión Obligatoria
 class LoginScreen extends StatefulWidget {
@@ -36,9 +37,26 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() => _loading = true);
     try {
-      await widget.controller.login(_usernameCtrl.text.trim(), _passwordCtrl.text);
+      final auth = await widget.controller.login(_usernameCtrl.text.trim(), _passwordCtrl.text);
       if (!mounted) return;
-      Navigator.pushReplacementNamed(context, AppRoutes.mainShell);
+      if (auth.autenticado) {
+        Navigator.pushReplacementNamed(context, AppRoutes.mainShell);
+        return;
+      }
+      // Contraseña correcta: falta el segundo factor o configurarlo.
+      final mensaje = await Navigator.push<String?>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => SegundoFactorScreen(controller: widget.controller, pendiente: auth),
+        ),
+      );
+      if (!mounted) return;
+      if (widget.controller.isAuthenticated) {
+        Navigator.pushReplacementNamed(context, AppRoutes.mainShell);
+      } else {
+        _passwordCtrl.clear();
+        if (mensaje != null) setState(() => _errorMsg = mensaje);
+      }
     } catch (e) {
       setState(() => _errorMsg = e.toString());
     } finally {

@@ -1,10 +1,22 @@
 /// Modelos y DTOs en Dart sincronizados con los contratos JSON del Backend Spring Boot (GESTO PAGO).
+/// Respuesta de /auth/login y /auth/2fa/*. Con la verificación en dos pasos obligatoria, `token` (JWT de acceso)
+/// solo llega con estado AUTENTICADO; en los demás estados llega `tokenPendiente`, que no da acceso a la API.
 class AuthResponse {
+  static const String autenticadoEstado = 'AUTENTICADO';
+  static const String segundoFactorRequerido = 'SEGUNDO_FACTOR_REQUERIDO';
+  static const String configuracionRequerida = 'CONFIGURACION_2FA_REQUERIDA';
+
   final String token;
   final String tokenType;
   final String username;
   final int clienteId;
   final int expiresInSeconds;
+  final String? estado;
+  final String? tokenPendiente;
+  final List<String> metodos;
+  final String? metodoSugerido;
+  final String? correoEnmascarado;
+  final String? mensaje;
 
   const AuthResponse({
     required this.token,
@@ -12,7 +24,16 @@ class AuthResponse {
     required this.username,
     required this.clienteId,
     required this.expiresInSeconds,
+    this.estado,
+    this.tokenPendiente,
+    this.metodos = const [],
+    this.metodoSugerido,
+    this.correoEnmascarado,
+    this.mensaje,
   });
+
+  /// True solo cuando el backend validó contraseña y segundo factor.
+  bool get autenticado => estado == autenticadoEstado && token.isNotEmpty;
 
   factory AuthResponse.fromJson(Map<String, dynamic> json) {
     return AuthResponse(
@@ -21,6 +42,31 @@ class AuthResponse {
       username: (json['username'] ?? '').toString(),
       clienteId: int.tryParse(json['clienteId']?.toString() ?? '0') ?? 0,
       expiresInSeconds: int.tryParse(json['expiresInSeconds']?.toString() ?? '86400') ?? 86400,
+      estado: json['estado']?.toString(),
+      tokenPendiente: json['tokenPendiente']?.toString(),
+      metodos: (json['metodos'] is List)
+          ? (json['metodos'] as List).map((e) => e.toString()).toList()
+          : const [],
+      metodoSugerido: json['metodoSugerido']?.toString(),
+      correoEnmascarado: json['correoEnmascarado']?.toString(),
+      mensaje: json['mensaje']?.toString(),
+    );
+  }
+}
+
+/// Datos para vincular Google Authenticator (POST /auth/2fa/totp/configurar).
+class TotpConfiguracion {
+  final String secreto;
+  final String qrBase64;
+  final String cuenta;
+
+  const TotpConfiguracion({required this.secreto, required this.qrBase64, required this.cuenta});
+
+  factory TotpConfiguracion.fromJson(Map<String, dynamic> json) {
+    return TotpConfiguracion(
+      secreto: (json['secreto'] ?? '').toString(),
+      qrBase64: (json['qrBase64'] ?? '').toString(),
+      cuenta: (json['cuenta'] ?? '').toString(),
     );
   }
 }

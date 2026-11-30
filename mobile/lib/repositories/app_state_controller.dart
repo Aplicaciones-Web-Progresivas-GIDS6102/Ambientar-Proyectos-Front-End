@@ -28,10 +28,12 @@ class AppStateController extends ChangeNotifier {
   AppStateController({
     ApiClient? apiClient,
     SecureSessionStorage? storage,
-  })  : apiClient = apiClient ?? ApiClient(),
-        storage = storage ?? SecureSessionStorage(),
-        apiService = GestoPagoApiService(apiClient ?? ApiClient()) {
-    this.apiClient.onSessionExpired = (msg) {
+  }) : this._(apiClient ?? ApiClient(), storage ?? SecureSessionStorage());
+
+  /// El controlador y el servicio comparten el MISMO ApiClient: así el token restaurado o emitido tras el
+  /// segundo factor se usa en todas las peticiones y la sesión expirada se detecta en todas ellas.
+  AppStateController._(this.apiClient, this.storage) : apiService = GestoPagoApiService(apiClient) {
+    apiClient.onSessionExpired = (msg) {
       logout(sessionExpiredMessage: msg);
     };
   }
@@ -70,9 +72,23 @@ class AppStateController extends ChangeNotifier {
     return true;
   }
 
-  Future<void> login(String username, String password) async {
+  /// Primer factor. Devuelve la respuesta del backend: si no está AUTENTICADO, la sesión NO se inicia y la UI
+  /// debe completar el segundo factor con [completarLogin].
+  Future<AuthResponse> login(String username, String password) async {
     _sessionExpiredAlert = null;
     final auth = await apiService.login(username: username, password: password);
+    if (auth.autenticado) {
+      await completarLogin(auth);
+    }
+    return auth;
+  }
+
+  /// Inicia la sesión solo con la respuesta AUTENTICADO (contraseña + segundo factor validados).
+  Future<void> completarLogin(AuthResponse auth) async {
+    if (!auth.autenticado) {
+      throw StateError('No se completó la verificación en dos pasos.');
+    }
+    apiClient.setToken(auth.token);
     _session = auth;
     await storage.saveSession(auth);
     notifyListeners();
