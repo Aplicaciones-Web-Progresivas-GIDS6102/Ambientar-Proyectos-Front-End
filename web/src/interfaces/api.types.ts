@@ -14,12 +14,33 @@ export interface LoginRequestDTO {
   codigoTotp?: string;
 }
 
+export type EstadoLogin = 'AUTENTICADO' | 'SEGUNDO_FACTOR_REQUERIDO' | 'CONFIGURACION_2FA_REQUERIDA';
+export type MetodoDosFactores = 'TOTP' | 'EMAIL';
+
+/**
+ * Respuesta de /auth/login y /auth/2fa/*. Solo trae `token` (JWT de acceso) cuando estado = AUTENTICADO;
+ * en los demás estados trae `tokenPendiente`, que no da acceso a la API.
+ */
 export interface AuthResponseDTO {
-  token: string;
-  tokenType: string;
-  username: string;
-  clienteId: number;
-  expiresInSeconds: number;
+  estado?: EstadoLogin;
+  token?: string;
+  tokenType?: string;
+  username?: string;
+  clienteId?: number;
+  expiresInSeconds?: number;
+  tokenPendiente?: string;
+  tokenPendienteExpiraEnSegundos?: number;
+  metodos?: MetodoDosFactores[];
+  metodoSugerido?: MetodoDosFactores;
+  correoEnmascarado?: string;
+  mensaje?: string;
+}
+
+export interface DosFactoresRequestDTO {
+  tokenPendiente: string;
+  metodo?: MetodoDosFactores;
+  codigo?: string;
+  codigoCorreo?: string;
 }
 
 export interface RegisterRequestDTO {

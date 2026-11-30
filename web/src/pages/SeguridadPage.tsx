@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Copy, Loader2, RefreshCw, ShieldCheck, ShieldOff, Smartphone } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Copy, Loader2, Mail, RefreshCw, ShieldCheck, ShieldOff, Smartphone } from 'lucide-react';
 import { esCodigoTotpValido, TotpConfiguracionDTO, totpService } from '../services/totpService';
+import { dosFactoresService } from '../services/dosFactoresService';
 
 type Estado = 'cargando' | 'error' | 'inactivo' | 'configurando' | 'activo';
 
@@ -20,7 +21,7 @@ const CampoCodigo: React.FC<{
 }> = ({ id, valor, onChange, error, disabled }) => (
   <div className="form-group" style={{ maxWidth: 260 }}>
     <label className="form-label" htmlFor={id}>
-      Código de 6 dígitos de la app
+      Código de 6 dígitos
     </label>
     <input
       id={id}
@@ -145,8 +146,8 @@ export const SeguridadPage: React.FC = () => {
     <div style={{ maxWidth: 760, margin: '0 auto' }}>
       <h1 style={{ fontSize: 24, fontWeight: 800 }}>Seguridad de la cuenta</h1>
       <p style={{ fontSize: 13.5, color: 'var(--gp-text-secondary)', marginBottom: 20 }}>
-        Protege tu inicio de sesión con Google Authenticator: además de tu contraseña se pedirá un código de 6 dígitos
-        que cambia cada 30 segundos.
+        Tu inicio de sesión siempre pide un segundo factor además de la contraseña. Puedes usar Google Authenticator,
+        un código por correo o ambos; debe quedar al menos uno activo.
       </p>
 
       {aviso && (
@@ -273,6 +274,134 @@ export const SeguridadPage: React.FC = () => {
           </>
         )}
       </div>
+
+      <VerificacionCorreoCard />
     </div>
   );
 };
+
+/** Activa o desactiva la verificación por correo (segundo método de 2FA). */
+const VerificacionCorreoCard: React.FC = () => {
+  const [activo, setActivo] = useState<boolean | null>(null);
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  const [codigoEnviado, setCodigoEnviado] = useState(false);
+  const [codigo, setCodigo] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [procesando, setProcesando] = useState(false);
+
+  const cargar = useCallback(async () => {
+    setErrorCarga(null);
+    try {
+      setActivo((await dosFactoresService.estado()).correo);
+    } catch (err) {
+      setErrorCarga(err instanceof Error ? err.message : 'No fue posible consultar la verificación por correo.');
+    }
+  }, []);
+
+  useEffect(() => {
+    void cargar();
+  }, [cargar]);
+
+  const enviar = async () => {
+    setProcesando(true);
+    setError(null);
+    try {
+      setAviso(await dosFactoresService.enviarCodigoGestion());
+      setCodigoEnviado(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No fue posible enviar el código.');
+    } finally {
+      setProcesando(false);
+    }
+  };
+
+  const confirmar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!esCodigoTotpValido(codigo)) {
+      setError('Escribe los 6 dígitos del código del correo.');
+      return;
+    }
+    setProcesando(true);
+    setError(null);
+    try {
+      setAviso(activo ? await dosFactoresService.desactivarCorreo(codigo) : await dosFactoresService.activarCorreo(codigo));
+      setActivo(!activo);
+      setCodigo('');
+      setCodigoEnviado(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'El código no es válido.');
+    } finally {
+      setProcesando(false);
+    }
+  };
+
+  return (
+    <div className="gp-card" style={{ marginTop: 18 }}>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}>
+        <Mail size={26} color={activo ? 'var(--gp-success)' : 'var(--gp-text-secondary)'} />
+        <div>
+          {activo !== null && (
+            <span className={`badge ${activo ? 'badge-success' : 'badge-warning'}`}>{activo ? 'ACTIVO' : 'INACTIVO'}</span>
+          )}
+          <h2 style={{ fontSize: 17, fontWeight: 800, marginTop: 6 }}>Código por correo</h2>
+        </div>
+      </div>
+      {activo === null && !errorCarga && (
+        <p style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <Spinner /> Consultando...
+        </p>
+      )}
+      {errorCarga && (
+        <div className="alert alert-error">
+          <AlertCircle size={18} style={{ flexShrink: 0 }} />
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            {errorCarga}
+            <button type="button" className="btn btn-outline" style={{ padding: '4px 10px', fontSize: 12 }} onClick={cargar}>
+              <RefreshCw size={12} /> Reintentar
+            </button>
+          </div>
+        </div>
+      )}
+      {activo !== null && (
+        <>
+          <p style={{ fontSize: 13.5, color: 'var(--gp-text-secondary)', marginBottom: 12 }}>
+            {activo
+              ? 'Al iniciar sesión puedes recibir un código en tu correo. Solo puedes desactivarlo si Google Authenticator está activo.'
+              : 'Actívalo para poder recibir el código de acceso en tu correo además de (o en lugar de) Google Authenticator.'}
+          </p>
+          {aviso && !error && (
+            <div className="alert alert-success" role="status">
+              <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
+              <div>{aviso}</div>
+            </div>
+          )}
+          {!codigoEnviado ? (
+            <button type="button" className={activo ? 'btn btn-danger-outline' : 'btn btn-primary'} onClick={enviar} disabled={procesando}>
+              {procesando ? <Spinner /> : <Mail size={16} />}
+              <span>{activo ? 'Desactivar verificación por correo' : 'Activar verificación por correo'}</span>
+            </button>
+          ) : (
+            <form onSubmit={confirmar} noValidate>
+              <CampoCodigo id="codigo-correo-gestion" valor={codigo} onChange={setCodigo} error={error} disabled={procesando} />
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button type="submit" className="btn btn-primary" disabled={procesando || codigo.length !== 6}>
+                  {procesando ? <Spinner /> : <ShieldCheck size={16} />}
+                  <span>{activo ? 'Confirmar desactivación' : 'Confirmar activación'}</span>
+                </button>
+                <button type="button" className="btn btn-outline" disabled={procesando}
+                  onClick={() => { setCodigoEnviado(false); setCodigo(''); setError(null); }}>
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          )}
+          {error && !codigoEnviado && (
+            <span className="form-error" role="alert" style={{ display: 'block', marginTop: 8 }}>{error}</span>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
+

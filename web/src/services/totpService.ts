@@ -26,16 +26,6 @@ export function esCodigoTotpValido(codigo: string): boolean {
   return /^\d{6}$/.test(codigo);
 }
 
-/**
- * Indica si un error de POST /auth/login significa que la cuenta tiene Google Authenticator activo
- * y falta el código (401 con data.totpRequerido = true).
- */
-export function requiereCodigoTotp(err: unknown): boolean {
-  if (!(err instanceof ApiError) || err.status !== 401) return false;
-  const body = err.rawBody as { data?: { totpRequerido?: boolean } } | null | undefined;
-  return body?.data?.totpRequerido === true;
-}
-
 /** Google Authenticator (TOTP) del usuario autenticado. */
 export const totpService = {
   /** GET /api/v1/usuarios/totp/estado */

@@ -23,7 +23,10 @@ interface AuthContextValue {
   cuentaActiva: CuentaResponseDTO | null;
   loadingCuentas: boolean;
   sessionExpiredMessage: string | null;
+  /** Primer factor. Solo inicia la sesión si el backend devolvió estado AUTENTICADO. */
   login: (credentials: LoginRequestDTO) => Promise<AuthResponseDTO>;
+  /** Completa el inicio de sesión con la respuesta AUTENTICADO del segundo factor. */
+  completarLogin: (data: AuthResponseDTO) => boolean;
   logout: (reason?: string) => void;
   refreshCuentas: () => Promise<void>;
   selectCuenta: (numeroCuenta: string) => void;
@@ -125,16 +128,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [logout]);
 
+  const completarLogin = (data: AuthResponseDTO): boolean => {
+    if (!authService.guardarSesion(data)) {
+      return false;
+    }
+    setUser({
+      username: data.username as string,
+      clienteId: data.clienteId as number,
+      tokenType: data.tokenType || 'Bearer',
+      expiresInSeconds: data.expiresInSeconds ?? 0,
+      loginAt: new Date().toISOString(),
+    });
+    return true;
+  };
+
   const login = async (credentials: LoginRequestDTO): Promise<AuthResponseDTO> => {
     setSessionExpiredMessage(null);
     const data = await authService.login(credentials);
-    setUser({
-      username: data.username,
-      clienteId: data.clienteId,
-      tokenType: data.tokenType,
-      expiresInSeconds: data.expiresInSeconds,
-      loginAt: new Date().toISOString(),
-    });
+    completarLogin(data);
     return data;
   };
 
@@ -155,6 +166,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loadingCuentas,
         sessionExpiredMessage,
         login,
+        completarLogin,
         logout,
         refreshCuentas,
         selectCuenta,
