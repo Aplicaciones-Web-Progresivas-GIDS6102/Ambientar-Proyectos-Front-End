@@ -25,6 +25,7 @@ class RegistroScreen extends StatefulWidget {
 enum _EstadoClaves { pendiente, calculando, calculada, error }
 
 enum _EstadoCp { inactivo, consultando, encontrado, noExiste, manual }
+enum _EstadoMunicipios { inactivo, cargando, listo, error }
 
 class _RegistroScreenState extends State<RegistroScreen> {
   static const _titulos = ['Datos personales', 'Domicilio', 'Información laboral', 'Credenciales', 'Confirmación'];
@@ -66,6 +67,12 @@ class _RegistroScreenState extends State<RegistroScreen> {
   String? _fuenteCp;
   String _cpConsultado = '';
 
+  // Estado → municipios (alternativa cuando el código postal no se puede consultar)
+  _EstadoMunicipios _estadoMunicipios = _EstadoMunicipios.inactivo;
+  List<String> _municipios = [];
+  String? _mensajeMunicipios;
+  int _solicitudMunicipios = 0;
+
   @override
   void initState() {
     super.initState();
@@ -84,7 +91,48 @@ class _RegistroScreenState extends State<RegistroScreen> {
     super.dispose();
   }
 
-  ContextoValidacion get _ctx => ContextoValidacion(rangos: _rangos, colonias: _cp == _EstadoCp.encontrado ? _colonias : const []);
+  ContextoValidacion get _ctx => ContextoValidacion(
+        rangos: _rangos,
+        colonias: _cp == _EstadoCp.encontrado ? _colonias : const [],
+        municipios: _cp == _EstadoCp.manual && _estadoMunicipios == _EstadoMunicipios.listo ? _municipios : const [],
+      );
+
+  /// Estados de México para el domicilio (mismo catálogo que la entidad de nacimiento, sin «extranjero»).
+  List<OpcionCatalogo> get _estadosDomicilio => _entidades.where((e) => e.clave != 'NE').toList();
+
+  /// Al elegir el estado se limpia el municipio y se cargan solo los municipios de ese estado.
+  Future<void> _alCambiarEstadoDomicilio(String nombre) async {
+    _actualizar('estado', nombre, desdeControlador: false);
+    _actualizar('municipio', '', desdeControlador: false);
+    _tocados.remove('municipio');
+    final clave = _estadosDomicilio.where((e) => e.nombre == nombre).map((e) => e.clave).firstOrNull;
+    final solicitud = ++_solicitudMunicipios;
+    if (clave == null) {
+      setState(() {
+        _estadoMunicipios = _EstadoMunicipios.inactivo;
+        _municipios = [];
+      });
+      return;
+    }
+    setState(() {
+      _estadoMunicipios = _EstadoMunicipios.cargando;
+      _municipios = [];
+    });
+    try {
+      final lista = await widget.controller.apiService.consultarMunicipios(clave);
+      if (!mounted || solicitud != _solicitudMunicipios) return;
+      setState(() {
+        _municipios = lista;
+        _estadoMunicipios = _EstadoMunicipios.listo;
+      });
+    } catch (e) {
+      if (!mounted || solicitud != _solicitudMunicipios) return;
+      setState(() {
+        _mensajeMunicipios = e.toString();
+        _estadoMunicipios = _EstadoMunicipios.error;
+      });
+    }
+  }
 
   Future<void> _cargarCatalogos() async {
     setState(() {
@@ -189,6 +237,9 @@ class _RegistroScreenState extends State<RegistroScreen> {
       }
       _colonias = [];
       _mensajeCp = null;
+      _solicitudMunicipios++;
+      _municipios = [];
+      _estadoMunicipios = _EstadoMunicipios.inactivo;
       _cp = RegExp(r'^\d{5}$').hasMatch(codigo) ? _EstadoCp.consultando : _EstadoCp.inactivo;
     });
     if (_cp != _EstadoCp.consultando) return;
@@ -354,7 +405,8 @@ class _RegistroScreenState extends State<RegistroScreen> {
     );
   }
 
-  Widget _selector(String campo, String etiqueta, List<DropdownMenuItem<String>> opciones, {String? ayuda}) {
+  Widget _selector(String campo, String etiqueta, List<DropdownMenuItem<String>> opciones,
+      {String? ayuda, ValueChanged<String>? alCambiar}) {
     final valor = (_form[campo] ?? '').isEmpty ? null : _form[campo];
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -362,7 +414,9 @@ class _RegistroScreenState extends State<RegistroScreen> {
         isExpanded: true,
         value: opciones.any((o) => o.value == valor) ? valor : null,
         items: opciones,
-        onChanged: opciones.isEmpty ? null : (v) => _actualizar(campo, v ?? '', desdeControlador: false),
+        onChanged: opciones.isEmpty
+            ? null
+            : (v) => alCambiar != null ? alCambiar(v ?? '') : _actualizar(campo, v ?? '', desdeControlador: false),
         decoration: InputDecoration(labelText: '$etiqueta *', helperText: ayuda, errorText: _errorDe(campo), errorMaxLines: 3),
       ),
     );
@@ -510,13 +564,42 @@ class _RegistroScreenState extends State<RegistroScreen> {
       if (manual)
         _alerta(
           'No fue posible consultar el código postal: $_mensajeCp'
-          '${(_mensajeCp ?? '').toLowerCase().contains('manualmente') ? '' : ' Puedes capturar el domicilio manualmente.'}',
+          '${(_mensajeCp ?? '').toLowerCase().contains('seleccione el estado') ? '' : ' Conserva tu código postal y selecciona el estado y el municipio de la lista.'}',
           fondo: AppColors.warningBg,
           color: AppColors.warning,
           accion: TextButton(onPressed: () => _alCambiarCp(forzar: true), child: const Text('Reintentar consulta')),
         ),
-      _texto('estado', 'Estado', readOnly: !manual),
-      _texto('municipio', 'Municipio o alcaldía', readOnly: !manual),
+      if (manual && _estadosDomicilio.isNotEmpty)
+        _selector('estado', 'Estado',
+            _estadosDomicilio.map((e) => DropdownMenuItem(value: e.nombre, child: Text(e.nombre))).toList(),
+            alCambiar: _alCambiarEstadoDomicilio)
+      else
+        _texto('estado', 'Estado', readOnly: !manual),
+      if (manual && _estadoMunicipios != _EstadoMunicipios.error)
+        _selector(
+          'municipio',
+          'Municipio o alcaldía',
+          _municipios.map((m) => DropdownMenuItem(value: m, child: Text(m, overflow: TextOverflow.ellipsis))).toList(),
+          ayuda: _estadoMunicipios == _EstadoMunicipios.cargando
+              ? 'Cargando municipios...'
+              : (_form['estado'] ?? '').isEmpty
+                  ? 'Primero selecciona el estado'
+                  : null,
+        )
+      else ...[
+        _texto('municipio', 'Municipio o alcaldía',
+            readOnly: !manual,
+            ayuda: manual ? '${_mensajeMunicipios ?? 'No fue posible cargar los municipios.'} Escribe el municipio.' : null),
+        if (manual)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => _alCambiarEstadoDomicilio(_form['estado'] ?? ''),
+              icon: const Icon(Icons.refresh, size: 16),
+              label: const Text('Reintentar municipios'),
+            ),
+          ),
+      ],
       if (_cp == _EstadoCp.encontrado && _colonias.length > 1)
         _selector('colonia', 'Colonia', _colonias.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
             ayuda: '${_colonias.length} colonias para este CP')

@@ -1,20 +1,22 @@
 import 'package:flutter/material.dart';
-import 'package:printing/printing.dart';
 
+import '../core/utils/descarga_archivos.dart';
 import '../core/utils/formatters.dart';
 import '../core/utils/ticket_pdf.dart';
 import '../models/api_models.dart';
 import '../theme/app_theme.dart';
 
-/// Descarga o comparte un ticket en PDF (Guardar en archivos, WhatsApp, correo, etc.).
-Future<void> compartirTicket(BuildContext context, TicketPago ticket) async {
+/// Descarga directa del ticket en PDF a la carpeta «Descargas» del teléfono.
+/// No abre el menú de compartir (WhatsApp, correo, Bluetooth, etc.).
+Future<void> descargarTicket(BuildContext context, TicketPago ticket) async {
+  final mensajero = ScaffoldMessenger.of(context);
   try {
     final bytes = await generarTicketPdf(ticket);
-    await Printing.sharePdf(bytes: bytes, filename: ticket.nombreArchivo);
+    final ruta = await DescargaArchivos.guardarPdf(bytes, ticket.nombreArchivo);
+    mensajero.showSnackBar(SnackBar(content: Text('Comprobante descargado en $ruta')));
   } catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No fue posible generar el PDF: $e')));
-    }
+    mensajero.showSnackBar(
+        SnackBar(content: Text('No fue posible descargar el comprobante: ${e.toString().replaceFirst('Exception: ', '')}')));
   }
 }
 
@@ -53,6 +55,8 @@ class ComprobantePagoNoValido extends StatelessWidget {
       if (referencia != null && referencia!.isNotEmpty) ['Número / referencia', referencia!],
       if (c.monto != null) ['Importe (no cobrado)', AppFormatters.formatCurrency(c.monto, currency: c.moneda)],
     ];
+
+    final validacion = seccionValidacion(c.upc, c.fechaHora, c.validacionServicio);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -99,11 +103,29 @@ class ComprobantePagoNoValido extends StatelessWidget {
             ]), style: const TextStyle(fontSize: 12.5)),
           ),
         ],
+        if (validacion != null) ...[
+          const SizedBox(height: 10),
+          const Divider(height: 1),
+          const SizedBox(height: 8),
+          const Text(tituloValidacion,
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: AppColors.navy, letterSpacing: 0.3)),
+          const SizedBox(height: 4),
+          ...validacion.filas.map((f) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(width: 140, child: Text(f[0], style: const TextStyle(color: AppColors.textSecondary, fontSize: 11.5))),
+                  Expanded(child: Text(f[1], style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11.5))),
+                ]),
+              )),
+          const SizedBox(height: 4),
+          Text(validacion.leyenda,
+              style: const TextStyle(fontSize: 11, color: AppColors.textSecondary, fontStyle: FontStyle.italic)),
+        ],
         const SizedBox(height: 12),
         SizedBox(
           width: double.infinity,
           child: ElevatedButton.icon(
-            onPressed: () => compartirTicket(
+            onPressed: () => descargarTicket(
               context,
               TicketPago.desdeComprobante(c,
                   servicio: servicio,

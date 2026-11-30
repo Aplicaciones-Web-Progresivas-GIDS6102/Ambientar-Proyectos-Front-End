@@ -5,6 +5,7 @@ import {
   EntidadFederativaDTO,
   EstadoCivilDTO,
   GenericResponse,
+  MunicipioDTO,
   ProfesionDTO,
   RangoSalarialDTO,
   RegistroClienteRequestDTO,
@@ -61,6 +62,16 @@ export const registroService = {
     const { data } = await httpClient.post<GenericResponse<CodigoPostalResponseDTO>>(
       '/api/v1/catalogos/codigos-postales/consulta',
       { codigoPostal },
+      PUBLIC
+    );
+    return unwrap(data);
+  },
+
+  /** POST /api/v1/catalogos/municipios/consulta: municipios de la entidad (clave RENAPO), catálogo del INEGI. */
+  async consultarMunicipios(claveEntidad: string): Promise<MunicipioDTO[]> {
+    const { data } = await httpClient.post<GenericResponse<MunicipioDTO[]>>(
+      '/api/v1/catalogos/municipios/consulta',
+      { claveEntidad },
       PUBLIC
     );
     return unwrap(data);

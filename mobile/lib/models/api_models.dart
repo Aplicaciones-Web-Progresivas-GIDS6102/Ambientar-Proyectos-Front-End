@@ -233,6 +233,48 @@ class Solicitud2FAResponseData {
 /// Comprobante de una operación rechazada por GestoPago (p. ej. código '01', operación no válida).
 /// Solo contiene datos reales: UPC de nuestro sistema, fecha, resultado, respuesta de GestoPago,
 /// autorización solo si el proveedor la envió y la leyenda del producto del catálogo.
+/// Información de validación del servicio: código y resultado reales de GestoPago (getProductList.do).
+/// Es la validación de origen, no el resultado del pago.
+class ValidacionServicio {
+  final String? codigoRespuesta;
+  final String? resultado;
+  final bool? validacionCompletada;
+  final String? mensajeProveedor;
+  final String? fechaConsulta;
+  final String? leyenda;
+
+  const ValidacionServicio({
+    this.codigoRespuesta,
+    this.resultado,
+    this.validacionCompletada,
+    this.mensajeProveedor,
+    this.fechaConsulta,
+    this.leyenda,
+  });
+
+  static ValidacionServicio? fromJson(dynamic json) {
+    if (json is! Map) return null;
+    final v = ValidacionServicio(
+      codigoRespuesta: ComprobantePago._texto(json['codigoRespuesta']),
+      resultado: ComprobantePago._texto(json['resultado']),
+      validacionCompletada: json['validacionCompletada'] is bool ? json['validacionCompletada'] as bool : null,
+      mensajeProveedor: ComprobantePago._texto(json['mensajeProveedor']),
+      fechaConsulta: ComprobantePago._texto(json['fechaConsulta']),
+      leyenda: ComprobantePago._texto(json['leyenda']),
+    );
+    return (v.codigoRespuesta == null && v.resultado == null) ? null : v;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'codigoRespuesta': codigoRespuesta,
+        'resultado': resultado,
+        'validacionCompletada': validacionCompletada,
+        'mensajeProveedor': mensajeProveedor,
+        'fechaConsulta': fechaConsulta,
+        'leyenda': leyenda,
+      };
+}
+
 class ComprobantePago {
   final String tipo;
   final String upc;
@@ -246,6 +288,7 @@ class ComprobantePago {
   final double? monto;
   final String moneda;
   final String leyenda;
+  final ValidacionServicio? validacionServicio;
 
   const ComprobantePago({
     required this.tipo,
@@ -260,6 +303,7 @@ class ComprobantePago {
     this.monto,
     this.moneda = 'MXN',
     required this.leyenda,
+    this.validacionServicio,
   });
 
   static String? _texto(dynamic v) {
@@ -281,6 +325,7 @@ class ComprobantePago {
       monto: json['monto'] != null ? double.tryParse(json['monto'].toString()) : null,
       moneda: (json['moneda'] ?? 'MXN').toString(),
       leyenda: (json['leyenda'] ?? '').toString(),
+      validacionServicio: ValidacionServicio.fromJson(json['validacionServicio']),
     );
   }
 
@@ -297,6 +342,7 @@ class ComprobantePago {
         'monto': monto,
         'moneda': moneda,
         'leyenda': leyenda,
+        'validacionServicio': validacionServicio?.toJson(),
       };
 }
 
@@ -315,6 +361,8 @@ class PagoServicioResponse {
   final String? fechaOperacion;
   /// Solo en operaciones rechazadas.
   final ComprobantePago? comprobante;
+  /// Validación de origen que respondió GestoPago para esta operación (código y resultado reales).
+  final ValidacionServicio? validacionServicio;
 
   const PagoServicioResponse({
     required this.estado,
@@ -328,6 +376,7 @@ class PagoServicioResponse {
     this.numAutorizacion,
     this.fechaOperacion,
     this.comprobante,
+    this.validacionServicio,
   });
 
   factory PagoServicioResponse.fromEnvelope(Map<String, dynamic> envelope) {
@@ -360,6 +409,7 @@ class PagoServicioResponse {
       comprobante: data['comprobante'] is Map<String, dynamic>
           ? ComprobantePago.fromJson(data['comprobante'] as Map<String, dynamic>)
           : null,
+      validacionServicio: ValidacionServicio.fromJson(data['validacionServicio']),
     );
   }
 }

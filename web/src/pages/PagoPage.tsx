@@ -1240,6 +1240,7 @@ export const PagoPage: React.FC = () => {
                         cuenta: `N° ${numCuenta}`,
                         referencia: validatedParams.referencia || validatedParams.telefono,
                         leyendaProducto: selectedProduct.legend,
+                        validacionServicio: resultadoPago.validacionServicio,
                       })
                     )
                   }

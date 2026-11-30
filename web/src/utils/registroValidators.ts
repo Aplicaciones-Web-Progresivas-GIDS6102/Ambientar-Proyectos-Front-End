@@ -61,6 +61,8 @@ export interface ContextoValidacion {
   rangos?: RangoSalarialDTO[];
   /** Colonias devueltas por SEPOMEX para el CP capturado (vacío si se captura manualmente). */
   colonias?: string[];
+  /** Municipios del estado elegido cuando el domicilio se captura por estado y municipio (sin CP de SEPOMEX). */
+  municipios?: string[];
   hoy?: Date;
 }
 
@@ -252,11 +254,16 @@ export function validarCampo(
       return /^\d{5}$/.test(v) ? undefined : 'El código postal debe contener exactamente 5 dígitos.';
     case 'estado':
       return requerido(v, 'El estado es obligatorio.') ?? (PATRON_MUNICIPIO.test(v) ? undefined : 'El estado contiene caracteres no permitidos.');
-    case 'municipio':
-      return (
+    case 'municipio': {
+      const err =
         requerido(v, 'El municipio o alcaldía es obligatorio.') ??
-        (PATRON_MUNICIPIO.test(v) ? undefined : 'El municipio contiene caracteres no permitidos.')
-      );
+        (PATRON_MUNICIPIO.test(v) ? undefined : 'El municipio contiene caracteres no permitidos.');
+      if (err) return err;
+      if (ctx.municipios && ctx.municipios.length > 0 && !ctx.municipios.includes(v)) {
+        return 'Selecciona un municipio del estado elegido.';
+      }
+      return undefined;
+    }
     case 'ciudad':
     case 'localidad':
       return v.length > 255 ? 'No puede exceder 255 caracteres.' : undefined;

@@ -56,6 +56,13 @@ interface CpState {
   fuente?: string;
 }
 
+/** Municipios del estado elegido (alternativa cuando el código postal no se puede consultar). */
+interface MunicipiosState {
+  estado: 'inactivo' | 'cargando' | 'listo' | 'error';
+  lista: string[];
+  mensaje?: string;
+}
+
 const Spinner: React.FC<{ size?: number }> = ({ size = 16 }) => (
   <Loader2 size={size} className="gp-spin" aria-hidden="true" />
 );
@@ -133,9 +140,22 @@ export const RegisterPage: React.FC = () => {
   const [reintentoCp, setReintentoCp] = useState(0);
   const cpConsultado = useRef('');
 
+  const [municipios, setMunicipios] = useState<MunicipiosState>({ estado: 'inactivo', lista: [] });
+  const [reintentoMunicipios, setReintentoMunicipios] = useState(0);
+  /** Estados de México para el domicilio (mismo catálogo que la entidad de nacimiento, sin «extranjero»). */
+  const estadosDomicilio = useMemo(
+    () => catalogos.entidades.datos.filter((e) => e.clave !== 'NE'),
+    [catalogos.entidades.datos]
+  );
+  const claveEstadoDomicilio = estadosDomicilio.find((e) => e.nombre === form.estado)?.clave;
+
   const ctx: ContextoValidacion = useMemo(
-    () => ({ rangos: catalogos.rangos.datos, colonias: cp.estado === 'encontrado' ? cp.colonias : [] }),
-    [catalogos.rangos.datos, cp.estado, cp.colonias]
+    () => ({
+      rangos: catalogos.rangos.datos,
+      colonias: cp.estado === 'encontrado' ? cp.colonias : [],
+      municipios: cp.estado === 'manual' && municipios.estado === 'listo' ? municipios.lista : [],
+    }),
+    [catalogos.rangos.datos, cp.estado, cp.colonias, municipios.estado, municipios.lista]
   );
 
   const actualizar = useCallback((campo: CampoRegistro, valor: string) => {
@@ -226,6 +246,39 @@ export const RegisterPage: React.FC = () => {
         }
       });
   }, [form.codigoPostal, reintentoCp]);
+
+  // ───────────── Sin consulta de CP: al elegir el estado se cargan solo sus municipios ─────────────
+  useEffect(() => {
+    if (cp.estado !== 'manual' || !claveEstadoDomicilio) {
+      setMunicipios({ estado: 'inactivo', lista: [] });
+      return;
+    }
+    let vigente = true;
+    setMunicipios({ estado: 'cargando', lista: [] });
+    registroService
+      .consultarMunicipios(claveEstadoDomicilio)
+      .then((lista) => {
+        if (vigente) setMunicipios({ estado: 'listo', lista: lista.map((m) => m.nombre) });
+      })
+      .catch((err: unknown) => {
+        if (vigente) {
+          setMunicipios({
+            estado: 'error',
+            lista: [],
+            mensaje: err instanceof Error ? err.message : 'No fue posible cargar los municipios.',
+          });
+        }
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [cp.estado, claveEstadoDomicilio, reintentoMunicipios]);
+
+  const cambiarEstadoDomicilio = (nombre: string) => {
+    actualizar('estado', nombre);
+    // Un municipio de otro estado nunca queda seleccionado
+    setForm((f) => ({ ...f, municipio: '' }));
+  };
 
   const reintentarCp = () => {
     cpConsultado.current = '';
@@ -639,10 +692,70 @@ export const RegisterPage: React.FC = () => {
                   </div>
                 </Campo>
                 <Campo id="estado" label="Estado" error={errorDe('estado')}>
-                  {textoInput('estado', { readOnly: cp.estado !== 'manual' })}
+                  {cp.estado === 'manual' && estadosDomicilio.length > 0 ? (
+                    <select
+                      className={claseInput('estado', 'form-select')}
+                      value={form.estado}
+                      onChange={(e) => cambiarEstadoDomicilio(e.target.value)}
+                      {...aria('estado')}
+                    >
+                      <option value="">Selecciona el estado...</option>
+                      {estadosDomicilio.map((e) => (
+                        <option key={e.clave} value={e.nombre}>
+                          {e.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    textoInput('estado', { readOnly: cp.estado !== 'manual' })
+                  )}
                 </Campo>
-                <Campo id="municipio" label="Municipio o alcaldía" error={errorDe('municipio')}>
-                  {textoInput('municipio', { readOnly: cp.estado !== 'manual' })}
+                <Campo
+                  id="municipio"
+                  label="Municipio o alcaldía"
+                  error={errorDe('municipio')}
+                  hint={
+                    cp.estado !== 'manual'
+                      ? undefined
+                      : municipios.estado === 'cargando'
+                        ? 'Cargando municipios...'
+                        : !form.estado
+                          ? 'Primero selecciona el estado'
+                          : municipios.estado === 'error'
+                            ? `${municipios.mensaje} Escribe el municipio.`
+                            : undefined
+                  }
+                >
+                  {cp.estado === 'manual' && municipios.estado !== 'error' ? (
+                    <select
+                      className={claseInput('municipio', 'form-select')}
+                      value={form.municipio}
+                      onChange={(e) => actualizar('municipio', e.target.value)}
+                      disabled={municipios.estado !== 'listo'}
+                      {...aria('municipio')}
+                    >
+                      <option value="">
+                        {municipios.estado === 'cargando' ? 'Cargando municipios...' : 'Selecciona el municipio...'}
+                      </option>
+                      {municipios.lista.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    textoInput('municipio', { readOnly: cp.estado !== 'manual' })
+                  )}
+                  {cp.estado === 'manual' && municipios.estado === 'error' && (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      style={{ padding: '4px 10px', fontSize: 12, marginTop: 6 }}
+                      onClick={() => setReintentoMunicipios((n) => n + 1)}
+                    >
+                      <RefreshCw size={12} /> Reintentar municipios
+                    </button>
+                  )}
                 </Campo>
               </div>
               {cp.estado === 'consultando' && (
@@ -655,7 +768,9 @@ export const RegisterPage: React.FC = () => {
                   <AlertTriangle size={18} style={{ flexShrink: 0 }} />
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
                     No fue posible consultar el código postal: {cp.mensaje}
-                    {cp.mensaje?.toLowerCase().includes('manualmente') ? '' : ' Puedes capturar el domicilio manualmente.'}
+                    {/seleccione el estado/i.test(cp.mensaje ?? '')
+                      ? ''
+                      : ' Conserva tu código postal y selecciona el estado y el municipio de la lista.'}
                     <button type="button" className="btn btn-outline" style={{ padding: '4px 10px', fontSize: 12 }} onClick={reintentarCp}>
                       <RefreshCw size={12} /> Reintentar consulta
                     </button>

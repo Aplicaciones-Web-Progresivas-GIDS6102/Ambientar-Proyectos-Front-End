@@ -6,12 +6,37 @@ import 'package:pdf/widgets.dart' as pw;
 import '../../models/api_models.dart';
 import 'formatters.dart';
 
+const String tituloValidacion = 'INFORMACIÓN DE VALIDACIÓN DEL SERVICIO';
+const String leyendaValidacionPorDefecto = 'La respuesta del servicio Gesto Pago fue recibida y procesada. '
+    'El resultado de validación corresponde a la respuesta proporcionada por el proveedor.';
+
+/// Sección «Información de validación del servicio» (igual que la web).
+class SeccionValidacion {
+  final List<List<String>> filas;
+  final String leyenda;
+  const SeccionValidacion(this.filas, this.leyenda);
+}
+
+/// Usa el UPC y la fecha de la operación original (nunca genera nuevos). El número de autorización / referencia es
+/// el UPC de nuestro sistema: el '-1' de GestoPago no es una autorización.
+SeccionValidacion? seccionValidacion(String upc, String? fechaOperacion, ValidacionServicio? v) {
+  if (v == null || (v.codigoRespuesta == null && v.resultado == null)) return null;
+  return SeccionValidacion([
+    ['Referencia de operación (UPC)', upc],
+    ['Fecha de operación', (fechaOperacion ?? '').isEmpty ? 'No disponible' : AppFormatters.formatDateTime(fechaOperacion!)],
+    ['Número de autorización / referencia', upc],
+    if (v.codigoRespuesta != null) ['Código de respuesta', v.codigoRespuesta!],
+    if (v.resultado != null) ['Resultado de validación', v.resultado!],
+  ], v.leyenda ?? leyendaValidacionPorDefecto);
+}
+
 /// Contenido del ticket (mismo que la web): datos reales del comprobante y la leyenda del producto.
 class TicketPago {
   final String titulo;
   final String? leyendaEstado;
   final List<List<String>> filas;
   final String? leyendaProducto;
+  final SeccionValidacion? validacion;
   final String nombreArchivo;
 
   const TicketPago({
@@ -19,6 +44,7 @@ class TicketPago {
     this.leyendaEstado,
     required this.filas,
     this.leyendaProducto,
+    this.validacion,
     required this.nombreArchivo,
   });
 
@@ -49,6 +75,7 @@ class TicketPago {
       leyendaEstado: c.leyenda,
       filas: filas,
       leyendaProducto: leyenda,
+      validacion: seccionValidacion(c.upc, c.fechaHora, c.validacionServicio),
       nombreArchivo: 'ticket-no-valido-${c.upc}.pdf',
     );
   }
@@ -64,6 +91,7 @@ class TicketPago {
     String? cuenta,
     String? referencia,
     String? leyendaProducto,
+    ValidacionServicio? validacionServicio,
   }) {
     final filas = <List<String>>[
       ['Folio (UPC)', upc],
@@ -79,6 +107,7 @@ class TicketPago {
       titulo: 'COMPROBANTE DE PAGO',
       filas: filas,
       leyendaProducto: (leyendaProducto ?? '').isEmpty ? null : leyendaProducto,
+      validacion: seccionValidacion(upc, fechaHora, validacionServicio),
       nombreArchivo: 'ticket-$upc.pdf',
     );
   }
@@ -123,6 +152,24 @@ Future<Uint8List> generarTicketPdf(TicketPago t) async {
             pw.Text(textoPdf('Información del producto'), style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
             pw.SizedBox(height: 4),
             pw.Text(textoPdf(t.leyendaProducto!)),
+          ],
+          if (t.validacion != null) ...[
+            pw.SizedBox(height: 12),
+            pw.Divider(color: PdfColor.fromInt(0xFFE2E8F0)),
+            pw.Text(textoPdf(tituloValidacion),
+                style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: PdfColor.fromInt(0xFF142B4A))),
+            pw.SizedBox(height: 4),
+            ...t.validacion!.filas.map((f) => pw.Padding(
+                  padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
+                  child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                    pw.SizedBox(width: 180, child: pw.Text(textoPdf(f[0]), style: pw.TextStyle(fontSize: 9, color: gris))),
+                    pw.Expanded(
+                        child: pw.Text(textoPdf(f[1]), style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold))),
+                  ]),
+                )),
+            pw.SizedBox(height: 4),
+            pw.Text(textoPdf(t.validacion!.leyenda),
+                style: pw.TextStyle(fontSize: 8.5, color: gris, fontStyle: pw.FontStyle.italic)),
           ],
           pw.Spacer(),
           pw.Text(textoPdf('Generado el ${AppFormatters.formatDateTime(DateTime.now().toIso8601String())}'),

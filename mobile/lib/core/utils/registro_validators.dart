@@ -34,9 +34,11 @@ class ContextoValidacion {
   final List<RangoSalarial> rangos;
   /// Colonias de SEPOMEX para el CP (vacío si se captura a mano).
   final List<String> colonias;
+  /// Municipios del estado elegido cuando el domicilio se captura por estado y municipio (sin CP de SEPOMEX).
+  final List<String> municipios;
   final DateTime? hoy;
 
-  const ContextoValidacion({this.rangos = const [], this.colonias = const [], this.hoy});
+  const ContextoValidacion({this.rangos = const [], this.colonias = const [], this.municipios = const [], this.hoy});
 }
 
 const _letras = r'A-Za-zÁÉÍÓÚÜÑáéíóúüñ';
@@ -139,7 +141,9 @@ String? validarCampo(String campo, Map<String, String> f, [ContextoValidacion ct
       return _municipio.hasMatch(v) ? null : 'El estado contiene caracteres no permitidos.';
     case 'municipio':
       if (v.trim().isEmpty) return 'El municipio o alcaldía es obligatorio.';
-      return _municipio.hasMatch(v) ? null : 'El municipio contiene caracteres no permitidos.';
+      if (!_municipio.hasMatch(v)) return 'El municipio contiene caracteres no permitidos.';
+      if (ctx.municipios.isNotEmpty && !ctx.municipios.contains(v)) return 'Selecciona un municipio del estado elegido.';
+      return null;
     case 'ciudad':
     case 'localidad':
       return v.length > 255 ? 'No puede exceder 255 caracteres.' : null;

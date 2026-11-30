@@ -2,7 +2,7 @@ import React from 'react';
 import { Download, Info, Printer, XOctagon } from 'lucide-react';
 import { ComprobantePagoDTO } from '../interfaces/api.types';
 import { formatCurrency, formatDateTime } from '../utils/formatters';
-import { descargarTicketPdf, ticketDesdeComprobante } from '../utils/ticketPdf';
+import { descargarTicketPdf, seccionValidacion, ticketDesdeComprobante, TITULO_VALIDACION } from '../utils/ticketPdf';
 
 interface Props {
   comprobante: ComprobantePagoDTO;
@@ -40,6 +40,8 @@ export const ComprobantePagoNoValido: React.FC<Props> = ({ comprobante, servicio
   if (comprobante.monto !== undefined && comprobante.monto !== null) {
     filas.push(['Importe (no cobrado)', formatCurrency(comprobante.monto, comprobante.moneda || 'MXN')]);
   }
+
+  const validacion = seccionValidacion(comprobante.upc, comprobante.fechaHora, comprobante.validacionServicio);
 
   const descargar = () =>
     descargarTicketPdf(
@@ -104,6 +106,23 @@ export const ComprobantePagoNoValido: React.FC<Props> = ({ comprobante, servicio
             {leyenda}
           </div>
         </div>
+      )}
+      {validacion && (
+        <section
+          aria-label="Información de validación del servicio"
+          style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--gp-border)', fontSize: 12.5 }}
+        >
+          <div style={{ fontWeight: 700, color: 'var(--gp-navy)', marginBottom: 6, letterSpacing: 0.3 }}>{TITULO_VALIDACION}</div>
+          <dl style={{ display: 'grid', gridTemplateColumns: 'minmax(150px, 220px) 1fr', gap: '3px 14px', margin: 0 }}>
+            {validacion.filas.map(([k, v]) => (
+              <React.Fragment key={k}>
+                <dt style={{ color: 'var(--gp-text-secondary)' }}>{k}</dt>
+                <dd style={{ margin: 0, fontWeight: 600, wordBreak: 'break-word' }}>{v}</dd>
+              </React.Fragment>
+            ))}
+          </dl>
+          <p style={{ margin: '6px 0 0', color: 'var(--gp-text-secondary)', fontStyle: 'italic' }}>{validacion.leyenda}</p>
+        </section>
       )}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
         <button type="button" className="btn btn-primary" onClick={descargar}>

@@ -1,5 +1,5 @@
 import type { jsPDF } from 'jspdf';
-import { ComprobantePagoDTO } from '../interfaces/api.types';
+import { ComprobantePagoDTO, ValidacionServicioDTO } from '../interfaces/api.types';
 import { formatCurrency, formatDateTime } from './formatters';
 
 export interface TicketPago {
@@ -9,7 +9,41 @@ export interface TicketPago {
   filas: Array<[string, string]>;
   /** Leyenda del producto tal como viene del catálogo de GestoPago. */
   leyendaProducto?: string;
+  /** INFORMACIÓN DE VALIDACIÓN DEL SERVICIO (solo si GestoPago devolvió una validación). */
+  validacion?: SeccionValidacion;
   nombreArchivo: string;
+}
+
+export interface SeccionValidacion {
+  filas: Array<[string, string]>;
+  leyenda: string;
+}
+
+export const TITULO_VALIDACION = 'INFORMACIÓN DE VALIDACIÓN DEL SERVICIO';
+
+/**
+ * Sección de validación del servicio con el UPC y la fecha de la operación original (nunca se generan nuevos).
+ * El número de autorización / referencia es el UPC de nuestro sistema: el '-1' de GestoPago no es una autorización.
+ */
+export function seccionValidacion(
+  upc: string,
+  fechaOperacion: string | undefined,
+  validacion?: ValidacionServicioDTO
+): SeccionValidacion | undefined {
+  if (!validacion || (!validacion.codigoRespuesta && !validacion.resultado)) return undefined;
+  const filas: Array<[string, string]> = [
+    ['Referencia de operación (UPC)', upc],
+    ['Fecha de operación', fechaOperacion ? formatDateTime(fechaOperacion) : 'No disponible'],
+    ['Número de autorización / referencia', upc],
+  ];
+  if (validacion.codigoRespuesta) filas.push(['Código de respuesta', validacion.codigoRespuesta]);
+  if (validacion.resultado) filas.push(['Resultado de validación', validacion.resultado]);
+  return {
+    filas,
+    leyenda:
+      validacion.leyenda ||
+      'La respuesta del servicio Gesto Pago fue recibida y procesada. El resultado de validación corresponde a la respuesta proporcionada por el proveedor.',
+  };
 }
 
 export interface DatosExtraTicket {
@@ -49,6 +83,7 @@ export function ticketDesdeComprobante(comprobante: ComprobantePagoDTO, extra: D
     leyendaEstado: comprobante.leyenda,
     filas,
     leyendaProducto: comprobante.leyendaProducto || extra.leyendaProducto || undefined,
+    validacion: seccionValidacion(comprobante.upc, comprobante.fechaHora, comprobante.validacionServicio),
     nombreArchivo: `ticket-no-valido-${comprobante.upc}.pdf`,
   };
 }
@@ -64,6 +99,7 @@ export function ticketPagoAplicado(datos: {
   cuenta?: string;
   referencia?: string;
   leyendaProducto?: string;
+  validacionServicio?: ValidacionServicioDTO;
 }): TicketPago {
   const filas: Array<[string, string]> = [
     ['Folio (UPC)', datos.upc],
@@ -79,6 +115,7 @@ export function ticketPagoAplicado(datos: {
     titulo: 'COMPROBANTE DE PAGO',
     filas,
     leyendaProducto: datos.leyendaProducto || undefined,
+    validacion: seccionValidacion(datos.upc, datos.fechaHora, datos.validacionServicio),
     nombreArchivo: `ticket-${datos.upc}.pdf`,
   };
 }
@@ -137,13 +174,61 @@ export async function generarTicketPdf(ticket: TicketPago): Promise<jsPDF> {
     y += lineas.length * 5.5;
   }
 
+  if (ticket.validacion) {
+    // Sección discreta: tipografía menor y en dos columnas compactas
+    y += 7;
+    doc.setDrawColor(226, 232, 240);
+    doc.line(margen, y - 4, margen + ancho, y - 4);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(20, 43, 74);
+    doc.text(textoPdf(TITULO_VALIDACION), margen, y);
+    y += 5.5;
+    doc.setFontSize(9);
+    for (const [etiqueta, valor] of ticket.validacion.filas) {
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(119, 131, 151);
+      doc.text(textoPdf(etiqueta), margen, y);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(32, 43, 60);
+      const lineas = doc.splitTextToSize(textoPdf(valor), ancho - 62);
+      doc.text(lineas, margen + 62, y);
+      y += Math.max(1, lineas.length) * 4.6 + 0.8;
+    }
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(8.5);
+    doc.setTextColor(119, 131, 151);
+    const lineas = doc.splitTextToSize(textoPdf(ticket.validacion.leyenda), ancho);
+    doc.text(lineas, margen, y + 1.5);
+    y += lineas.length * 4.2 + 1.5;
+  }
+
   doc.setFontSize(8.5);
   doc.setTextColor(119, 131, 151);
   doc.text(textoPdf(`Generado el ${formatDateTime(new Date().toISOString())}`), margen, Math.max(y + 12, 250));
   return doc;
 }
 
+/**
+ * Descarga directa del PDF (escritorio y navegadores móviles): Blob + enlace con atributo download.
+ * No usa la Web Share API, así que no abre el menú de compartir.
+ */
 export async function descargarTicketPdf(ticket: TicketPago): Promise<void> {
   const doc = await generarTicketPdf(ticket);
-  doc.save(ticket.nombreArchivo);
+  const blob = doc.output('blob');
+  if (typeof document === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) {
+    doc.save(ticket.nombreArchivo);
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement('a');
+  enlace.href = url;
+  enlace.download = ticket.nombreArchivo;
+  enlace.rel = 'noopener';
+  enlace.style.display = 'none';
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  // Se libera después de que el navegador inicia la descarga
+  window.setTimeout(() => URL.revokeObjectURL(url), 30000);
 }

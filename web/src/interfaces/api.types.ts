@@ -222,6 +222,19 @@ export interface PagoServicioResponse {
   fechaOperacion?: string;
   /** Solo en operaciones rechazadas: comprobante de PAGO NO VÁLIDO generado por el backend. */
   comprobante?: ComprobantePagoDTO;
+  /** Validación de origen que respondió GestoPago (getProductList.do) para esta operación. */
+  validacionServicio?: ValidacionServicioDTO;
+}
+
+/** Información de validación del servicio: código y resultado reales de GestoPago (no es el resultado del pago). */
+export interface ValidacionServicioDTO {
+  codigoRespuesta?: string;
+  /** "Validado" o "No validado". */
+  resultado?: string;
+  validacionCompletada?: boolean;
+  mensajeProveedor?: string;
+  fechaConsulta?: string;
+  leyenda?: string;
 }
 
 export interface ComprobantePagoDTO {
@@ -241,6 +254,7 @@ export interface ComprobantePagoDTO {
   monto?: number;
   moneda?: string;
   leyenda: string;
+  validacionServicio?: ValidacionServicioDTO;
 }
 
 export interface GenericResponse<T = unknown> {
@@ -298,6 +312,12 @@ export interface EstadoCivilDTO {
 }
 
 export interface EntidadFederativaDTO {
+  clave: string;
+  nombre: string;
+}
+
+/** Municipio o alcaldía (clave geoestadística del INEGI y nombre oficial). */
+export interface MunicipioDTO {
   clave: string;
   nombre: string;
 }

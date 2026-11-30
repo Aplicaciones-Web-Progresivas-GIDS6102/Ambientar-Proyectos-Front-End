@@ -220,7 +220,7 @@ class _ResultadoTransaccionScreenState
                   ],
                   if (estado == 'APLICADO' && _currentResponse.upc.isNotEmpty) ...[
                     OutlinedButton.icon(
-                      onPressed: () => compartirTicket(
+                      onPressed: () => descargarTicket(
                         context,
                         TicketPago.pagoAplicado(
                           upc: _currentResponse.upc,
@@ -231,6 +231,7 @@ class _ResultadoTransaccionScreenState
                           cuenta: 'N° ${widget.args.numCuenta}',
                           referencia: widget.args.referencia,
                           leyendaProducto: p.legend,
+                          validacionServicio: _currentResponse.validacionServicio,
                         ),
                       ),
                       icon: const Icon(Icons.download),

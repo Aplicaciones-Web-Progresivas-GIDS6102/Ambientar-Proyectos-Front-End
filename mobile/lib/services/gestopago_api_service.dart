@@ -296,6 +296,14 @@ class GestoPagoApiService {
     return CodigoPostalInfo.fromJson(_data(res)['data'] as Map<String, dynamic>);
   }
 
+  /// POST /api/v1/catalogos/municipios/consulta: municipios de la entidad (clave RENAPO), catálogo del INEGI.
+  Future<List<String>> consultarMunicipios(String claveEntidad) async =>
+      _lista(await apiClient.post('/api/v1/catalogos/municipios/consulta',
+              body: {'claveEntidad': claveEntidad}, requiresAuth: false))
+          .map((j) => (j['nombre'] ?? '').toString())
+          .where((n) => n.isNotEmpty)
+          .toList();
+
   /// POST /api/v1/catalogos/claves-identidad: CURP y RFC calculados por algoritmo (no oficiales).
   Future<ClavesIdentidad> calcularClaves(Map<String, dynamic> datos) async {
     final res = await apiClient.post('/api/v1/catalogos/claves-identidad', body: datos, requiresAuth: false);
