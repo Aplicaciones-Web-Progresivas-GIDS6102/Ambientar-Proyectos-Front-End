@@ -1,6 +1,18 @@
 import 'package:intl/intl.dart';
 
 class AppFormatters {
+  /// Aviso del final de una operación no realizada sobre el correo con la explicación. Solo afirma que se envió cuando el
+  /// backend lo confirmó (el proveedor de correo aceptó el mensaje).
+  static String mensajeCorreoNoRealizada(bool? enviado, String? correoEnmascarado) {
+    if (enviado == true) {
+      return 'Te enviamos un correo${correoEnmascarado != null ? ' a $correoEnmascarado' : ''} con la explicación y el detalle de la respuesta de GestoPago.';
+    }
+    if (enviado == false) {
+      return 'No pudimos enviarte el correo con la explicación. El detalle de la respuesta de GestoPago está arriba y en el ticket.';
+    }
+    return 'El detalle de la respuesta de GestoPago está arriba y en el ticket.';
+  }
+
   static String formatCurrency(num? amount, {String currency = 'MXN'}) {
     if (amount == null) return '\$0.00 $currency';
     final formatter = NumberFormat.currency(

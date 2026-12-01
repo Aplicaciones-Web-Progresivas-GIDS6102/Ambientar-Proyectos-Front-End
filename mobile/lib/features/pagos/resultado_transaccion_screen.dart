@@ -102,6 +102,10 @@ class _ResultadoTransaccionScreenState
     }
   }
 
+  /// Explica si el correo con el detalle de la operación no realizada salió o no (nunca se afirma sin confirmación).
+  String _avisoCorreo() => AppFormatters.mensajeCorreoNoRealizada(
+      _currentResponse.correoExplicacionEnviado, _currentResponse.correoEnmascarado);
+
   /// Ticket del pago aplicado con los datos de esta operación (UPC, fecha y validación del servicio).
   TicketPago _ticketAplicado(ProductoDto p) => TicketPago.pagoAplicado(
         upc: _currentResponse.upc,
@@ -134,7 +138,7 @@ class _ResultadoTransaccionScreenState
     } else if (estado == 'RECHAZADO') {
       icon = Icons.cancel_outlined;
       color = AppColors.danger;
-      titulo = 'La operación no fue exitosa';
+      titulo = 'No se pudo realizar la operación';
     }
     final p = widget.args.producto;
 
@@ -176,6 +180,19 @@ class _ResultadoTransaccionScreenState
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: AppColors.textSecondary),
                   ),
+                  if (estado == 'RECHAZADO') ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      _avisoCorreo(),
+                      key: const Key('aviso-correo-no-realizada'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: _currentResponse.correoExplicacionEnviado == false ? AppColors.warning : AppColors.textMain,
+                      ),
+                    ),
+                  ],
                   const Divider(height: 28),
                   _InfoRow(
                     'Folio Operación (UPC)',

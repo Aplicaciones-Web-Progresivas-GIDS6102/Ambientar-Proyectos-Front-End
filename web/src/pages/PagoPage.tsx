@@ -29,6 +29,7 @@ import {
   formatCurrency,
   getCategoryLabel,
   getReferenceRequirement,
+  mensajeCorreoNoRealizada,
 } from '../utils/formatters';
 import { analizarTelefono, LONGITUD_TELEFONO, validatePaymentInput } from '../utils/validators';
 import { ComprobantePagoNoValido } from '../components/ComprobantePagoNoValido';
@@ -1169,11 +1170,23 @@ export const PagoPage: React.FC = () => {
                 OPERACIÓN NO EXITOSA • CÓDIGO {resultadoPago.codigoProveedor ?? '422'}
               </span>
               <h2 style={{ fontSize: 24, fontWeight: 800, color: 'var(--gp-text-main)' }}>
-                La operación no fue exitosa
+                No se pudo realizar la operación
               </h2>
               <p style={{ fontSize: 14, color: 'var(--gp-text-secondary)', marginTop: 4 }}>
                 {resultadoPago.mensaje ||
                   'El proveedor rechazó la transacción. Tu saldo bancario no sufrió ningún cargo.'}
+              </p>
+              <p
+                role="status"
+                data-testid="aviso-correo-no-realizada"
+                style={{
+                  fontSize: 13,
+                  marginTop: 10,
+                  fontWeight: 600,
+                  color: resultadoPago.correoExplicacionEnviado === false ? 'var(--gp-warning)' : 'var(--gp-text-main)',
+                }}
+              >
+                {mensajeCorreoNoRealizada(resultadoPago.correoExplicacionEnviado, resultadoPago.correoEnmascarado)}
               </p>
             </div>
           )}

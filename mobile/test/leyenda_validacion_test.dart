@@ -47,6 +47,7 @@ void main() {
         ['MENSAJE', 'Origen Valido'],
         ['message', 'Origen Valido'],
         ['isValid', 'false'],
+        ['validationCompleted', 'false'],
       ]);
       final filas = {for (final f in seccionValidacion('U1', '2026-11-30T10:15:30', v).filas) f[0]: f[1]};
       expect(filas['message'], 'Origen Valido');
@@ -148,7 +149,8 @@ void main() {
       expect(find.text('MENSAJE'), findsOneWidget);
       expect(find.text('Origen Valido'), findsNWidgets(2)); // MENSAJE y message
       expect(find.text('isValid'), findsOneWidget);
-      expect(find.text('false'), findsOneWidget);
+      expect(find.text('validationCompleted'), findsOneWidget);
+      expect(find.text('false'), findsNWidgets(2)); // isValid y validationCompleted
     });
   });
 }

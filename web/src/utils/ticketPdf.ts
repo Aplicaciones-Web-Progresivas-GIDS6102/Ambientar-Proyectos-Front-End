@@ -35,6 +35,12 @@ export function filasRespuestaServicio(validacion?: ValidacionServicioDTO): Arra
   if (!validacion) return filas;
   if (validacion.mensajeProveedor) filas.push(['message', validacion.mensajeProveedor]);
   if (typeof validacion.isValid === 'boolean') filas.push(['isValid', String(validacion.isValid)]);
+  if (typeof validacion.validacionCompletada === 'boolean') {
+    filas.push(['validationCompleted', String(validacion.validacionCompletada)]);
+  }
+  if (validacion.idDistribuidor) filas.push(['idDistribuidor', validacion.idDistribuidor]);
+  if (validacion.ipOrigen) filas.push(['IP de origen', validacion.ipOrigen]);
+  if (validacion.codigoDispositivo) filas.push(['codigoDispositivo', validacion.codigoDispositivo]);
   return filas;
 }
 

@@ -43,6 +43,10 @@ List<List<String>> filasRespuestaServicio(ValidacionServicio? v) => [
       ['MENSAJE', v?.mensajeProveedor ?? sinRespuestaGuardada],
       if (v?.mensajeProveedor != null) ['message', v!.mensajeProveedor!],
       if (v?.isValid != null) ['isValid', v!.isValid.toString()],
+      if (v?.validacionCompletada != null) ['validationCompleted', v!.validacionCompletada.toString()],
+      if (v?.idDistribuidor != null) ['idDistribuidor', v!.idDistribuidor!],
+      if (v?.ipOrigen != null) ['IP de origen', v!.ipOrigen!],
+      if (v?.codigoDispositivo != null) ['codigoDispositivo', v!.codigoDispositivo!],
     ];
 
 /// Contenido del ticket (mismo que la web): datos reales del comprobante y la leyenda del producto.

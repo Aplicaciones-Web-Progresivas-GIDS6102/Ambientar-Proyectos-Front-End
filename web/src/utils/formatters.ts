@@ -49,6 +49,20 @@ export function getInitials(text: string): string {
  * Traduce el identificador de categoría (`idCatTipoServicio` o `tipoFront`) devuelto por GestoPago
  * en una etiqueta descriptiva para organizar el catálogo.
  */
+/**
+ * Aviso del final de una operación no realizada sobre el correo con la explicación. Solo afirma que se envió cuando el
+ * backend lo confirmó (el proveedor de correo aceptó el mensaje).
+ */
+export function mensajeCorreoNoRealizada(correoEnviado?: boolean, correoEnmascarado?: string): string {
+  if (correoEnviado === true) {
+    return `Te enviamos un correo${correoEnmascarado ? ` a ${correoEnmascarado}` : ''} con la explicación y el detalle de la respuesta de GestoPago.`;
+  }
+  if (correoEnviado === false) {
+    return 'No pudimos enviarte el correo con la explicación. El detalle de la respuesta de GestoPago está abajo y en el ticket.';
+  }
+  return 'El detalle de la respuesta de GestoPago está abajo y en el ticket.';
+}
+
 export function getCategoryLabel(idCatTipoServicio: string, tipoFront?: string): string {
   const cat = (idCatTipoServicio || '').trim();
   const map: Record<string, string> = {

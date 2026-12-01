@@ -245,6 +245,10 @@ class ValidacionServicio {
   final String? mensajeProveedor;
   /// NUM_AUTORIZACION de la validación de origen tal como llegó (p. ej. "-1"); no es una autorización del pago.
   final String? numAutorizacion;
+  /// idDistribuidor, codigoDispositivo e IP de origen de la respuesta (nunca la lista de IP autorizadas).
+  final String? idDistribuidor;
+  final String? codigoDispositivo;
+  final String? ipOrigen;
   final String? fechaConsulta;
   final String? leyenda;
 
@@ -255,6 +259,9 @@ class ValidacionServicio {
     this.isValid,
     this.mensajeProveedor,
     this.numAutorizacion,
+    this.idDistribuidor,
+    this.codigoDispositivo,
+    this.ipOrigen,
     this.fechaConsulta,
     this.leyenda,
   });
@@ -268,6 +275,9 @@ class ValidacionServicio {
       isValid: json['isValid'] is bool ? json['isValid'] as bool : null,
       mensajeProveedor: ComprobantePago._texto(json['mensajeProveedor']),
       numAutorizacion: ComprobantePago._texto(json['numAutorizacion']),
+      idDistribuidor: ComprobantePago._texto(json['idDistribuidor']),
+      codigoDispositivo: ComprobantePago._texto(json['codigoDispositivo']),
+      ipOrigen: ComprobantePago._texto(json['ipOrigen']),
       fechaConsulta: ComprobantePago._texto(json['fechaConsulta']),
       leyenda: ComprobantePago._texto(json['leyenda']),
     );
@@ -281,6 +291,9 @@ class ValidacionServicio {
         'isValid': isValid,
         'mensajeProveedor': mensajeProveedor,
         'numAutorizacion': numAutorizacion,
+        'idDistribuidor': idDistribuidor,
+        'codigoDispositivo': codigoDispositivo,
+        'ipOrigen': ipOrigen,
         'fechaConsulta': fechaConsulta,
         'leyenda': leyenda,
       };
@@ -374,6 +387,10 @@ class PagoServicioResponse {
   final ComprobantePago? comprobante;
   /// Validación de origen que respondió GestoPago para esta operación (código y resultado reales).
   final ValidacionServicio? validacionServicio;
+  /// Operación no realizada: true si el correo con la explicación fue aceptado por el proveedor de correo.
+  final bool? correoExplicacionEnviado;
+  /// Correo (enmascarado) al que se envió la explicación.
+  final String? correoEnmascarado;
 
   const PagoServicioResponse({
     required this.estado,
@@ -388,6 +405,8 @@ class PagoServicioResponse {
     this.fechaOperacion,
     this.comprobante,
     this.validacionServicio,
+    this.correoExplicacionEnviado,
+    this.correoEnmascarado,
   });
 
   factory PagoServicioResponse.fromEnvelope(Map<String, dynamic> envelope) {
@@ -421,6 +440,8 @@ class PagoServicioResponse {
           ? ComprobantePago.fromJson(data['comprobante'] as Map<String, dynamic>)
           : null,
       validacionServicio: ValidacionServicio.fromJson(data['validacionServicio']),
+      correoExplicacionEnviado: data['correoExplicacionEnviado'] is bool ? data['correoExplicacionEnviado'] as bool : null,
+      correoEnmascarado: ComprobantePago._texto(data['correoEnmascarado']),
     );
   }
 }

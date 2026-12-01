@@ -224,6 +224,10 @@ export interface PagoServicioResponse {
   comprobante?: ComprobantePagoDTO;
   /** Validación de origen que respondió GestoPago (getProductList.do) para esta operación. */
   validacionServicio?: ValidacionServicioDTO;
+  /** Operación no realizada: true si el correo con la explicación fue aceptado por el proveedor de correo. */
+  correoExplicacionEnviado?: boolean;
+  /** Correo (enmascarado) al que se envió la explicación. */
+  correoEnmascarado?: string;
 }
 
 /** Información de validación del servicio: código y resultado reales de GestoPago (no es el resultado del pago). */
@@ -238,6 +242,12 @@ export interface ValidacionServicioDTO {
   mensajeProveedor?: string;
   /** NUM_AUTORIZACION de la validación de origen tal como llegó (p. ej. "-1"); no es una autorización del pago. */
   numAutorizacion?: string;
+  /** idDistribuidor de la respuesta de GestoPago. */
+  idDistribuidor?: string;
+  /** codigoDispositivo de la respuesta. */
+  codigoDispositivo?: string;
+  /** IP desde la que GestoPago vio la solicitud (no incluye la lista de IP autorizadas). */
+  ipOrigen?: string;
   fechaConsulta?: string;
   leyenda?: string;
 }
