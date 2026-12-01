@@ -24,6 +24,8 @@ import {
   CampoRegistro,
   construirSolicitudRegistro,
   datosPersonalesContrasena,
+  MENSAJE_CORREO_REGISTRADO,
+  normalizarCorreo,
   ContextoValidacion,
   datosClaveValidos,
   ErroresRegistro,
@@ -54,6 +56,13 @@ interface CpState {
   colonias: string[];
   mensaje?: string;
   fuente?: string;
+}
+
+/** Verificación inmediata de que el correo no esté registrado. */
+interface CorreoState {
+  estado: 'inactivo' | 'consultando' | 'disponible' | 'registrado' | 'error';
+  /** Correo normalizado al que corresponde el resultado. */
+  correo: string;
 }
 
 /** Municipios del estado elegido (alternativa cuando el código postal no se puede consultar). */
@@ -140,6 +149,8 @@ export const RegisterPage: React.FC = () => {
   const [reintentoCp, setReintentoCp] = useState(0);
   const cpConsultado = useRef('');
 
+  const [correoCheck, setCorreoCheck] = useState<CorreoState>({ estado: 'inactivo', correo: '' });
+  const [reintentoCorreo, setReintentoCorreo] = useState(0);
   const [municipios, setMunicipios] = useState<MunicipiosState>({ estado: 'inactivo', lista: [] });
   const [reintentoMunicipios, setReintentoMunicipios] = useState(0);
   /** Estados de México para el domicilio (mismo catálogo que la entidad de nacimiento, sin «extranjero»). */
@@ -247,6 +258,36 @@ export const RegisterPage: React.FC = () => {
       });
   }, [form.codigoPostal, reintentoCp]);
 
+  // ───────────── Correo: en cuanto tiene formato válido se verifica que no esté registrado ─────────────
+  const correoFormatoValido = validarCampo('correo', form, ctx) === undefined;
+  const correoNormalizado = normalizarCorreo(form.correo);
+  useEffect(() => {
+    if (!correoFormatoValido) {
+      setCorreoCheck({ estado: 'inactivo', correo: '' });
+      return;
+    }
+    let vigente = true;
+    setCorreoCheck({ estado: 'consultando', correo: correoNormalizado });
+    const temporizador = window.setTimeout(() => {
+      registroService
+        .correoDisponible(correoNormalizado)
+        .then((disponible) => {
+          if (vigente) setCorreoCheck({ estado: disponible ? 'disponible' : 'registrado', correo: correoNormalizado });
+        })
+        .catch(() => {
+          // Sin respuesta no se bloquea: el backend vuelve a validar el correo al registrar.
+          if (vigente) setCorreoCheck({ estado: 'error', correo: correoNormalizado });
+        });
+    }, 400);
+    return () => {
+      vigente = false;
+      window.clearTimeout(temporizador);
+    };
+  }, [correoNormalizado, correoFormatoValido, reintentoCorreo]);
+
+  const correoRegistrado = correoCheck.estado === 'registrado' && correoCheck.correo === correoNormalizado;
+  const verificandoCorreo = correoCheck.estado === 'consultando' && correoCheck.correo === correoNormalizado;
+
   // ───────────── Sin consulta de CP: al elegir el estado se cargan solo sus municipios ─────────────
   useEffect(() => {
     if (cp.estado !== 'manual' || !claveEstadoDomicilio) {
@@ -288,6 +329,7 @@ export const RegisterPage: React.FC = () => {
   // ───────────── Errores visibles por campo ─────────────
   const errorExtra = (campo: CampoRegistro): string | undefined => {
     if (campo === 'codigoPostal' && cp.estado === 'no_existe') return cp.mensaje;
+    if (campo === 'correo' && correoRegistrado) return MENSAJE_CORREO_REGISTRADO;
     if (campo === 'curp' && claves.estado === 'error') return claves.error;
     if (claves.editadas && claves.curpCalculada && campo === 'curp' && form.curp.length === 18
       && form.curp.slice(0, 16) !== claves.curpCalculada.slice(0, 16)) {
@@ -302,6 +344,8 @@ export const RegisterPage: React.FC = () => {
 
   const errorDe = (campo: CampoRegistro): string | undefined => {
     if (erroresServidor[campo]) return erroresServidor[campo];
+    // El correo duplicado se marca en cuanto se detecta, aunque el campo aún no pierda el foco
+    if (campo === 'correo' && correoRegistrado) return MENSAJE_CORREO_REGISTRADO;
     const visible = tocados.has(campo) || etapasIntentadas.has(etapaDeCampo(campo));
     if (!visible) return undefined;
     return errorExtra(campo) ?? validarCampo(campo, form, ctx);
@@ -317,8 +361,8 @@ export const RegisterPage: React.FC = () => {
   };
 
   const consultaEnCurso = (num: number) =>
-    (num === 1 && claves.estado === 'calculando') || (num === 2 && cp.estado === 'consultando');
-  const consultasIndispensablesEnCurso = claves.estado === 'calculando' || cp.estado === 'consultando';
+    (num === 1 && (claves.estado === 'calculando' || verificandoCorreo)) || (num === 2 && cp.estado === 'consultando');
+  const consultasIndispensablesEnCurso = claves.estado === 'calculando' || cp.estado === 'consultando' || verificandoCorreo;
 
   const enfocarPrimerError = (errores: ErroresRegistro) => {
     const primero = Object.keys(errores)[0];
@@ -588,8 +632,43 @@ export const RegisterPage: React.FC = () => {
                     ))}
                   </select>
                 </Campo>
-                <Campo id="correo" label="Correo electrónico" error={errorDe('correo')} hint="Con él iniciarás sesión">
-                  {textoInput('correo', { type: 'email', autoComplete: 'email', maxLength: 100 })}
+                <Campo
+                  id="correo"
+                  label="Correo electrónico"
+                  error={errorDe('correo')}
+                  hint={
+                    verificandoCorreo
+                      ? 'Verificando si el correo ya está registrado...'
+                      : correoCheck.estado === 'disponible' && correoCheck.correo === correoNormalizado
+                        ? 'Correo disponible. Con él iniciarás sesión'
+                        : correoCheck.estado === 'error' && correoCheck.correo === correoNormalizado
+                          ? 'No se pudo verificar el correo ahora; se validará al registrar.'
+                          : 'Con él iniciarás sesión'
+                  }
+                >
+                  <div className="input-with-status">
+                    {textoInput('correo', { type: 'email', autoComplete: 'email', maxLength: 100 })}
+                    {verificandoCorreo && (
+                      <span className="input-status" aria-label="Verificando correo">
+                        <Spinner />
+                      </span>
+                    )}
+                    {correoCheck.estado === 'disponible' && correoCheck.correo === correoNormalizado && (
+                      <span className="input-status" aria-label="Correo disponible">
+                        <CheckCircle2 size={16} color="var(--gp-success)" />
+                      </span>
+                    )}
+                  </div>
+                  {correoCheck.estado === 'error' && correoCheck.correo === correoNormalizado && (
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      style={{ padding: '4px 10px', fontSize: 12, marginTop: 6 }}
+                      onClick={() => setReintentoCorreo((n) => n + 1)}
+                    >
+                      <RefreshCw size={12} /> Verificar de nuevo
+                    </button>
+                  )}
                 </Campo>
                 <Campo id="telefonoMovil" label="Teléfono móvil" error={errorDe('telefonoMovil')} hint="10 dígitos">
                   {textoInput('telefonoMovil', { inputMode: 'numeric', maxLength: 10, autoComplete: 'tel-national' })}

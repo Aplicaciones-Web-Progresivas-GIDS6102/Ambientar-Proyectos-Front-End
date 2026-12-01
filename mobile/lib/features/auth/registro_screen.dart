@@ -26,6 +26,7 @@ enum _EstadoClaves { pendiente, calculando, calculada, error }
 
 enum _EstadoCp { inactivo, consultando, encontrado, noExiste, manual }
 enum _EstadoMunicipios { inactivo, cargando, listo, error }
+enum _EstadoCorreo { inactivo, consultando, disponible, registrado, error }
 
 class _RegistroScreenState extends State<RegistroScreen> {
   static const _titulos = ['Datos personales', 'Domicilio', 'Información laboral', 'Credenciales', 'Confirmación'];
@@ -60,6 +61,12 @@ class _RegistroScreenState extends State<RegistroScreen> {
   int _solicitudClaves = 0;
   Timer? _debounceClaves;
 
+  // Correo: se verifica en cuanto tiene formato válido que no esté registrado
+  Timer? _debounceCorreo;
+  _EstadoCorreo _correoEstado = _EstadoCorreo.inactivo;
+  String _correoVerificado = '';
+  int _solicitudCorreo = 0;
+
   // Código postal
   _EstadoCp _cp = _EstadoCp.inactivo;
   List<String> _colonias = [];
@@ -85,6 +92,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
   @override
   void dispose() {
     _debounceClaves?.cancel();
+    _debounceCorreo?.cancel();
     for (final c in _ctrl.values) {
       c.dispose();
     }
@@ -177,6 +185,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
     });
     if (CamposRegistro.origenClaves.contains(campo)) _alCambiarOrigenClaves();
     if (campo == 'codigoPostal') _alCambiarCp();
+    if (campo == 'correo') _alCambiarCorreo();
   }
 
   void _asignar(String campo, String valor) {
@@ -265,10 +274,44 @@ class _RegistroScreenState extends State<RegistroScreen> {
     }
   }
 
+  bool get _correoActual => _correoVerificado == normalizarCorreo(_form['correo'] ?? '');
+  bool get _correoRegistrado => _correoEstado == _EstadoCorreo.registrado && _correoActual;
+  bool get _verificandoCorreo => _correoEstado == _EstadoCorreo.consultando && _correoActual;
+
+  /// Debounce corto y consulta al backend; un resultado anterior nunca se aplica a otro correo.
+  void _alCambiarCorreo() {
+    _debounceCorreo?.cancel();
+    final solicitud = ++_solicitudCorreo;
+    final correo = normalizarCorreo(_form['correo'] ?? '');
+    if (validarCampo('correo', _form, _ctx) != null) {
+      setState(() {
+        _correoEstado = _EstadoCorreo.inactivo;
+        _correoVerificado = '';
+      });
+      return;
+    }
+    setState(() {
+      _correoEstado = _EstadoCorreo.consultando;
+      _correoVerificado = correo;
+    });
+    _debounceCorreo = Timer(const Duration(milliseconds: 400), () async {
+      try {
+        final disponible = await widget.controller.apiService.correoDisponible(correo);
+        if (!mounted || solicitud != _solicitudCorreo) return;
+        setState(() => _correoEstado = disponible ? _EstadoCorreo.disponible : _EstadoCorreo.registrado);
+      } catch (_) {
+        // Sin respuesta no se bloquea: el backend vuelve a validar el correo al registrar.
+        if (!mounted || solicitud != _solicitudCorreo) return;
+        setState(() => _correoEstado = _EstadoCorreo.error);
+      }
+    });
+  }
+
   // ───────────────── Validación por etapa ─────────────────
 
   String? _errorExtra(String campo) {
     if (campo == 'codigoPostal' && _cp == _EstadoCp.noExiste) return _mensajeCp;
+    if (campo == 'correo' && _correoRegistrado) return mensajeCorreoRegistrado;
     if (campo == 'curp' && _claves == _EstadoClaves.error) return _errorClaves;
     final curp = _form['curp'] ?? '';
     final rfc = _form['rfc'] ?? '';
@@ -285,6 +328,8 @@ class _RegistroScreenState extends State<RegistroScreen> {
 
   String? _errorDe(String campo) {
     if (_erroresServidor[campo] != null) return _erroresServidor[campo];
+    // El correo duplicado se marca en cuanto se detecta
+    if (campo == 'correo' && _correoRegistrado) return mensajeCorreoRegistrado;
     if (!_tocados.contains(campo) && !_etapasIntentadas.contains(etapaDeCampo(campo))) return null;
     return _errorExtra(campo) ?? validarCampo(campo, _form, _ctx);
   }
@@ -302,7 +347,8 @@ class _RegistroScreenState extends State<RegistroScreen> {
   }
 
   bool _consultaEnCurso(int etapa) =>
-      (etapa == 1 && _claves == _EstadoClaves.calculando) || (etapa == 2 && _cp == _EstadoCp.consultando);
+      (etapa == 1 && (_claves == _EstadoClaves.calculando || _verificandoCorreo)) ||
+      (etapa == 2 && _cp == _EstadoCp.consultando);
 
   void _continuar() {
     setState(() => _etapasIntentadas.add(_etapa));
@@ -368,7 +414,8 @@ class _RegistroScreenState extends State<RegistroScreen> {
       bool readOnly = false,
       bool password = false,
       List<TextInputFormatter>? formatters,
-      TextCapitalization mayusculas = TextCapitalization.none}) {
+      TextCapitalization mayusculas = TextCapitalization.none,
+      Widget? sufijo}) {
     if (password) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 12),
@@ -400,6 +447,7 @@ class _RegistroScreenState extends State<RegistroScreen> {
           errorMaxLines: 3,
           counterText: '',
           filled: readOnly,
+          suffixIcon: sufijo,
         ),
       ),
     );
@@ -502,7 +550,31 @@ class _RegistroScreenState extends State<RegistroScreen> {
           _entidades.map((e) => DropdownMenuItem(value: e.clave, child: Text(e.nombre))).toList()),
       _selector('estadoCivil', 'Estado civil',
           _estadosCiviles.map((e) => DropdownMenuItem(value: e.clave, child: Text(e.nombre))).toList()),
-      _texto('correo', 'Correo electrónico', ayuda: 'Con él iniciarás sesión', teclado: TextInputType.emailAddress, maxLength: 100),
+      _texto('correo', 'Correo electrónico',
+          ayuda: _verificandoCorreo
+              ? 'Verificando si el correo ya está registrado...'
+              : _correoEstado == _EstadoCorreo.disponible && _correoActual
+                  ? 'Correo disponible. Con él iniciarás sesión'
+                  : _correoEstado == _EstadoCorreo.error && _correoActual
+                      ? 'No se pudo verificar el correo ahora; se validará al registrar.'
+                      : 'Con él iniciarás sesión',
+          teclado: TextInputType.emailAddress,
+          maxLength: 100,
+          sufijo: _verificandoCorreo
+              ? const Padding(
+                  key: Key('verificando-correo'),
+                  padding: EdgeInsets.all(14),
+                  child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                )
+              : _correoEstado == _EstadoCorreo.disponible && _correoActual
+                  ? const Icon(Icons.check_circle, color: AppColors.success, key: Key('correo-disponible'))
+                  : _correoEstado == _EstadoCorreo.error && _correoActual
+                      ? IconButton(
+                          tooltip: 'Verificar de nuevo',
+                          icon: const Icon(Icons.refresh),
+                          onPressed: _alCambiarCorreo,
+                        )
+                      : null),
       _texto('telefonoMovil', 'Teléfono móvil', ayuda: '10 dígitos', teclado: TextInputType.phone, maxLength: 10,
           formatters: [FilteringTextInputFormatter.digitsOnly]),
       const SizedBox(height: 4),

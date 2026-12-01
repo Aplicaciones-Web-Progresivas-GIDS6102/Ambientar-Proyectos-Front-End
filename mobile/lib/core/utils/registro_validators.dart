@@ -5,6 +5,12 @@
 import '../../models/registro_models.dart';
 import 'password_policy.dart';
 
+/// Mensaje cuando el correo ya pertenece a otra cuenta (mismo texto que el backend y la web).
+const String mensajeCorreoRegistrado = 'Este correo ya está registrado. Usa otro correo o inicia sesión.';
+
+/// Correo tal como se envía al backend (sin espacios y en minúsculas).
+String normalizarCorreo(String correo) => correo.trim().toLowerCase();
+
 /// Datos que la contraseña no debe contener (mismo criterio que el backend y la web).
 List<String> datosPersonalesContrasena(Map<String, String> f) =>
     ['username', 'correo', 'nombre', 'apellidoPaterno'].map((c) => (f[c] ?? '').trim()).toList();

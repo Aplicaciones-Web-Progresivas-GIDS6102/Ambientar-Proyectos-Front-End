@@ -296,6 +296,15 @@ class GestoPagoApiService {
     return CodigoPostalInfo.fromJson(_data(res)['data'] as Map<String, dynamic>);
   }
 
+  /// POST /api/v1/registro/correo/disponibilidad: true si el correo aún no está registrado.
+  /// Solo informa disponibilidad; no devuelve datos del cliente existente.
+  Future<bool> correoDisponible(String correo) async {
+    final res = await apiClient.post('/api/v1/registro/correo/disponibilidad',
+        body: {'correo': correo}, requiresAuth: false);
+    final data = _data(res)['data'];
+    return data is Map && data['disponible'] == true;
+  }
+
   /// POST /api/v1/catalogos/municipios/consulta: municipios de la entidad (clave RENAPO), catálogo del INEGI.
   Future<List<String>> consultarMunicipios(String claveEntidad) async =>
       _lista(await apiClient.post('/api/v1/catalogos/municipios/consulta',

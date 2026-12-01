@@ -67,6 +67,19 @@ export const registroService = {
     return unwrap(data);
   },
 
+  /**
+   * POST /api/v1/registro/correo/disponibilidad: true si el correo aún no está registrado.
+   * Solo informa disponibilidad; no devuelve datos del cliente existente.
+   */
+  async correoDisponible(correo: string): Promise<boolean> {
+    const { data } = await httpClient.post<GenericResponse<{ disponible: boolean }>>(
+      '/api/v1/registro/correo/disponibilidad',
+      { correo },
+      PUBLIC
+    );
+    return unwrap(data).disponible;
+  },
+
   /** POST /api/v1/catalogos/municipios/consulta: municipios de la entidad (clave RENAPO), catálogo del INEGI. */
   async consultarMunicipios(claveEntidad: string): Promise<MunicipioDTO[]> {
     const { data } = await httpClient.post<GenericResponse<MunicipioDTO[]>>(

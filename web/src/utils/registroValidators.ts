@@ -5,6 +5,12 @@ import {
 } from '../interfaces/api.types';
 import { errorContrasena } from './passwordPolicy';
 
+/** Mensaje cuando el correo ya pertenece a otra cuenta (mismo texto que el backend). */
+export const MENSAJE_CORREO_REGISTRADO = 'Este correo ya está registrado. Usa otro correo o inicia sesión.';
+
+/** Correo tal como se envía al backend (sin espacios y en minúsculas). */
+export const normalizarCorreo = (correo: string) => correo.trim().toLowerCase();
+
 /** Datos que la contraseña no debe contener (mismo criterio que el backend). */
 export const datosPersonalesContrasena = (form: Pick<RegistroForm, 'username' | 'correo' | 'nombre' | 'apellidoPaterno'>) => [
   form.username.trim(),
