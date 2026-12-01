@@ -1,4 +1,46 @@
 import { ProductoDto } from '../interfaces/api.types';
+import { getReferenceRequirement } from './formatters';
+
+export const LONGITUD_TELEFONO = 10;
+
+export interface AnalisisTelefono {
+  /** Solo los dígitos de lo que se escribió, recortados a 10. */
+  digitos: string;
+  /** Hubo letras, espacios o símbolos que se descartaron. */
+  seDescartaron: boolean;
+  /** Cuántos dígitos faltan para completar los 10. */
+  faltan: number;
+  completo: boolean;
+}
+
+/** Limpia lo que escribe o pega el usuario en el campo de teléfono: solo dígitos y máximo 10. */
+export function analizarTelefono(entrada: string): AnalisisTelefono {
+  const crudo = entrada ?? '';
+  const soloDigitos = crudo.replace(/\D/g, '');
+  const digitos = soloDigitos.slice(0, LONGITUD_TELEFONO);
+  return {
+    digitos,
+    seDescartaron: soloDigitos.length !== crudo.length,
+    faltan: LONGITUD_TELEFONO - digitos.length,
+    completo: digitos.length === LONGITUD_TELEFONO,
+  };
+}
+
+/** Mensaje de error del teléfono (undefined si es válido). */
+export function errorTelefono(entrada: string): string | undefined {
+  const valor = (entrada ?? '').trim();
+  if (!valor) return 'Captura el número telefónico de 10 dígitos.';
+  if (!/^\d+$/.test(valor)) {
+    return 'Este servicio es una recarga o plan de telefonía: el número solo admite dígitos (sin letras, espacios ni guiones).';
+  }
+  if (valor.length !== LONGITUD_TELEFONO) {
+    const faltan = LONGITUD_TELEFONO - valor.length;
+    return `Un teléfono tiene exactamente ${LONGITUD_TELEFONO} dígitos; capturaste ${valor.length}${
+      faltan > 0 ? ` (faltan ${faltan})` : ` (sobran ${-faltan})`
+    }.`;
+  }
+  return undefined;
+}
 
 export interface ReferenceValidationResult {
   valid: boolean;
@@ -41,6 +83,12 @@ export function validatePaymentInput(
       valid: false,
       error: 'La referencia admite máximo 50 caracteres.',
     };
+  }
+
+  // Recargas y planes de telefonía (Telcel, Movistar...): solo un teléfono de 10 dígitos, nunca letras.
+  if (getReferenceRequirement(producto).requiresPhone) {
+    const errorTel = errorTelefono(input);
+    if (errorTel) return { valid: false, error: errorTel };
   }
 
   // En PagoServicioRequest:

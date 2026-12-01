@@ -30,7 +30,7 @@ import {
   getCategoryLabel,
   getReferenceRequirement,
 } from '../utils/formatters';
-import { validatePaymentInput } from '../utils/validators';
+import { analizarTelefono, LONGITUD_TELEFONO, validatePaymentInput } from '../utils/validators';
 import { ComprobantePagoNoValido } from '../components/ComprobantePagoNoValido';
 import { agruparPorCompania, claveCompania, filtrarCompanias } from '../utils/companias';
 import { descargarTicketPdf, ticketPagoAplicado } from '../utils/ticketPdf';
@@ -51,6 +51,8 @@ export const PagoPage: React.FC = () => {
   const [selectedProduct, setSelectedProduct] = useState<ProductoDto | null>(preselected || null);
   const [numCuenta, setNumCuenta] = useState<string>(cuentaActiva?.numeroCuenta || '');
   const [referenciaInput, setReferenciaInput] = useState<string>('');
+  /** Aviso inmediato cuando se intentó escribir algo que no es un dígito en un teléfono. */
+  const [avisoReferencia, setAvisoReferencia] = useState<string | null>(null);
   const [montoInput, setMontoInput] = useState<string>(
     preselected && preselected.precio > 0 ? String(preselected.precio) : ''
   );
@@ -322,6 +324,22 @@ export const PagoPage: React.FC = () => {
 
   const refReq = selectedProduct ? getReferenceRequirement(selectedProduct) : null;
 
+  /** En recargas y planes solo entran dígitos (máx. 10); lo demás se descarta con un aviso inmediato. */
+  const cambiarReferencia = (valor: string, soloTelefono: boolean) => {
+    if (!soloTelefono) {
+      setReferenciaInput(valor);
+      setAvisoReferencia(null);
+      return;
+    }
+    const analisis = analizarTelefono(valor);
+    setReferenciaInput(analisis.digitos);
+    setAvisoReferencia(
+      analisis.seDescartaron
+        ? 'Solo se permiten números: una recarga o plan se paga a un teléfono de 10 dígitos. Quitamos las letras o símbolos.'
+        : null
+    );
+  };
+
   return (
     <div style={{ maxWidth: 860, margin: '0 auto' }}>
       <div style={{ marginBottom: 20 }}>
@@ -587,7 +605,7 @@ export const PagoPage: React.FC = () => {
                   </label>
                   <button
                     type="button"
-                    onClick={() => setReferenciaInput('4771234567')}
+                    onClick={() => cambiarReferencia('4771234567', refReq.requiresPhone)}
                     style={{
                       background: 'none',
                       border: 'none',
@@ -603,14 +621,44 @@ export const PagoPage: React.FC = () => {
                 <input
                   id="pago-referencia"
                   type="text"
-                  className="form-input"
-                  maxLength={50}
+                  className={`form-input${avisoReferencia ? ' input-error' : ''}`}
+                  maxLength={refReq.requiresPhone ? LONGITUD_TELEFONO : 50}
+                  inputMode={refReq.requiresPhone ? 'numeric' : undefined}
+                  autoComplete={refReq.requiresPhone ? 'tel-national' : 'off'}
                   placeholder={refReq.placeholder}
                   value={referenciaInput}
-                  onChange={(e) => setReferenciaInput(e.target.value)}
+                  aria-invalid={Boolean(avisoReferencia)}
+                  aria-describedby="pago-referencia-ayuda"
+                  onChange={(e) => cambiarReferencia(e.target.value, refReq.requiresPhone)}
                   required
                 />
-                <span className="form-hint">{refReq.helperText}</span>
+                <span className="form-hint" id="pago-referencia-ayuda" style={{ display: 'block' }}>
+                  {refReq.requiresPhone ? (
+                    <>
+                      {avisoReferencia && (
+                        <span role="alert" style={{ display: 'block', color: 'var(--gp-danger)', fontWeight: 600 }}>
+                          {avisoReferencia}
+                        </span>
+                      )}
+                      <span
+                        style={{
+                          fontWeight: 700,
+                          color: referenciaInput.length === LONGITUD_TELEFONO ? 'var(--gp-success)' : 'var(--gp-text-secondary)',
+                        }}
+                      >
+                        {referenciaInput.length}/{LONGITUD_TELEFONO} dígitos
+                        {referenciaInput.length === LONGITUD_TELEFONO
+                          ? ' — teléfono completo'
+                          : referenciaInput.length > 0
+                            ? ` — faltan ${LONGITUD_TELEFONO - referenciaInput.length}`
+                            : ''}
+                      </span>
+                      <span style={{ display: 'block' }}>{refReq.helperText}</span>
+                    </>
+                  ) : (
+                    refReq.helperText
+                  )}
+                </span>
               </div>
 
               <div className="form-group">
@@ -1118,10 +1166,10 @@ export const PagoPage: React.FC = () => {
                 <XCircle size={36} />
               </div>
               <span className="badge badge-danger" style={{ marginBottom: 8 }}>
-                OPERACIÓN RECHAZADA • CÓDIGO {resultadoPago.codigoProveedor ?? '422'}
+                OPERACIÓN NO EXITOSA • CÓDIGO {resultadoPago.codigoProveedor ?? '422'}
               </span>
               <h2 style={{ fontSize: 24, fontWeight: 800, color: 'var(--gp-text-main)' }}>
-                El Pago fue Rechazado
+                La operación no fue exitosa
               </h2>
               <p style={{ fontSize: 14, color: 'var(--gp-text-secondary)', marginTop: 4 }}>
                 {resultadoPago.mensaje ||
@@ -1263,6 +1311,7 @@ export const PagoPage: React.FC = () => {
                 onClick={() => {
                   setSelectedProduct(null);
                   setReferenciaInput('');
+                  setAvisoReferencia(null);
                   setCodigo2FA('');
                   setResultadoPago(null);
                   setOtpMetadata(null);

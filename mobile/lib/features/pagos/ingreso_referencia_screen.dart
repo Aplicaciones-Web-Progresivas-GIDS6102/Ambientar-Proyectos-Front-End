@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/validators.dart';
 import '../../models/api_models.dart';
@@ -27,6 +28,10 @@ class _IngresoReferenciaScreenState extends State<IngresoReferenciaScreen> {
   late final TextEditingController _montoCtrl;
   String? _selectedCuenta;
   String? _errorMsg;
+  /// Aviso inmediato cuando se intentó escribir algo que no es un dígito en un teléfono.
+  String? _avisoReferencia;
+
+  bool get _esTelefono => TelefonoProducto.requiere(widget.producto);
 
   @override
   void initState() {
@@ -156,12 +161,47 @@ class _IngresoReferenciaScreenState extends State<IngresoReferenciaScreen> {
                   const SizedBox(height: 16),
 
                   TextField(
+                    key: const Key('campo-referencia'),
                     controller: _refCtrl,
-                    maxLength: 50,
-                    decoration: const InputDecoration(
-                      labelText: 'Referencia o Teléfono (10 dígitos)',
-                      hintText: 'Ej. 4771234567 o REF-987654',
-                      prefixIcon: Icon(Icons.tag),
+                    maxLength: _esTelefono ? longitudTelefono : 50,
+                    keyboardType: _esTelefono ? TextInputType.number : TextInputType.text,
+                    // En recargas y planes solo entran dígitos (máx. 10); lo demás se descarta con un aviso inmediato.
+                    inputFormatters: _esTelefono
+                        ? [
+                            _SoloTelefono(
+                              (descartaron) => setState(() => _avisoReferencia = descartaron
+                                  ? 'Solo se permiten números: una recarga o plan se paga a un teléfono de 10 dígitos. '
+                                      'Quitamos las letras o símbolos.'
+                                  : null),
+                            ),
+                          ]
+                        : null,
+                    buildCounter: _esTelefono
+                        ? (context, {required currentLength, required isFocused, maxLength}) => Text(
+                              currentLength == longitudTelefono
+                                  ? '$currentLength/$longitudTelefono dígitos — teléfono completo'
+                                  : currentLength == 0
+                                      ? '0/$longitudTelefono dígitos'
+                                      : '$currentLength/$longitudTelefono dígitos — faltan ${longitudTelefono - currentLength}',
+                              key: const Key('contador-telefono'),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: currentLength == longitudTelefono ? AppColors.success : AppColors.textSecondary,
+                              ),
+                            )
+                        : null,
+                    decoration: InputDecoration(
+                      labelText: _esTelefono ? 'Número telefónico (10 dígitos)' : 'Referencia o Teléfono (10 dígitos)',
+                      hintText: _esTelefono ? 'Ej. 5512345678' : 'Ej. 4771234567 o REF-987654',
+                      prefixIcon: Icon(_esTelefono ? Icons.phone_android : Icons.tag),
+                      errorText: _avisoReferencia,
+                      errorMaxLines: 3,
+                      helperText: _esTelefono
+                          ? 'Es una recarga o plan de telefonía: escribe solo los 10 dígitos de la línea, '
+                              'sin letras, espacios ni guiones.'
+                          : null,
+                      helperMaxLines: 3,
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -191,6 +231,23 @@ class _IngresoReferenciaScreenState extends State<IngresoReferenciaScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Deja solo dígitos (máximo 10) y avisa cuando descartó letras, espacios o símbolos (también al pegar).
+class _SoloTelefono extends TextInputFormatter {
+  final ValueChanged<bool> alDescartar;
+  _SoloTelefono(this.alDescartar);
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue anterior, TextEditingValue nuevo) {
+    final analisis = TelefonoProducto.analizar(nuevo.text);
+    // Se notifica después del cuadro actual: setState no debe ejecutarse durante la edición del campo.
+    WidgetsBinding.instance.addPostFrameCallback((_) => alDescartar(analisis.seDescartaron));
+    return TextEditingValue(
+      text: analisis.digitos,
+      selection: TextSelection.collapsed(offset: analisis.digitos.length),
     );
   }
 }

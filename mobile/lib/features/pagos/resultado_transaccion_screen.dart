@@ -134,7 +134,7 @@ class _ResultadoTransaccionScreenState
     } else if (estado == 'RECHAZADO') {
       icon = Icons.cancel_outlined;
       color = AppColors.danger;
-      titulo = 'Pago Rechazado';
+      titulo = 'La operación no fue exitosa';
     }
     final p = widget.args.producto;
 

@@ -90,18 +90,18 @@ export function getReferenceRequirement(producto: ProductoDto): {
   const tipoFront = (producto.tipoFront || '').trim();
   const tipoRef = (producto.tipoReferencia || '').trim().toLowerCase();
 
-  // En GestoPago: tipoFront '1' o tipoReferencia 'a' / 't' suele operar con número telefónico de 10 dígitos,
-  // mientras que otros tipos operan con referencia o ambos. Permitimos validar acorde a las reglas del backend.
-  const isPhoneBased = tipoFront === '1' || tipoRef === 't';
-  const isBothAllowed = tipoRef === 'a' || tipoRef === '';
+  // En GestoPago, tipoReferencia 'a' / 't' son recargas y planes de telefonía (Telcel, Movistar, Unefon, AT&T, MVNO...):
+  // el dato es un teléfono de exactamente 10 dígitos, sin letras. Sin tipoReferencia, tipoFront '1' también es teléfono.
+  // Los productos de referencia ('b', 'c', 'bc': servicios, tags...) conservan la referencia alfanumérica.
+  const isPhoneBased = tipoRef === 'a' || tipoRef === 't' || (tipoRef === '' && tipoFront === '1');
 
-  if (isPhoneBased && !isBothAllowed) {
+  if (isPhoneBased) {
     return {
       requiresPhone: true,
       requiresReference: false,
-      referenceLabel: 'Número Telefónico (10 dígitos)',
-      placeholder: 'Ej. 4771234567',
-      helperText: producto.legend || 'Ingrese los 10 dígitos numéricos de la línea.',
+      referenceLabel: 'Número telefónico (10 dígitos)',
+      placeholder: 'Ej. 5512345678',
+      helperText: 'Es una recarga o plan de telefonía: escribe solo los 10 dígitos de la línea, sin letras, espacios ni guiones.',
     };
   }
 
