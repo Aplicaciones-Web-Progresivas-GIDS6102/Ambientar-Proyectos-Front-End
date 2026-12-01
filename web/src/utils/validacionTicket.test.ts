@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ComprobantePagoDTO, ValidacionServicioDTO } from '../interfaces/api.types';
-import { descargarTicketPdf, filasRespuestaServicio, generarTicketPdf, seccionValidacion, ticketDesdeComprobante, ticketPagoAplicado } from './ticketPdf';
+import { descargarTicketPdf, filasRespuestaServicio, SIN_RESPUESTA_GUARDADA, generarTicketPdf, seccionValidacion, ticketDesdeComprobante, ticketPagoAplicado } from './ticketPdf';
 import { LEYENDA_PRODUCTO } from './leyendaProducto';
 import { FORMULARIO_VACIO, validarCampo } from './registroValidators';
 import { formatDateTime } from './formatters';
@@ -11,6 +11,7 @@ const VALIDACION_05: ValidacionServicioDTO = {
   validacionCompletada: false,
   isValid: false,
   mensajeProveedor: 'Origen Valido',
+  numAutorizacion: '-1',
   leyenda:
     'La respuesta del servicio Gesto Pago fue recibida y procesada. El resultado de validación corresponde a la respuesta proporcionada por el proveedor.',
 };
@@ -40,14 +41,19 @@ describe('Información de validación del servicio (código 05)', () => {
     expect(Object.fromEntries(ticket.filas)['Resultado']).toBe('RECHAZADO');
     expect(Object.fromEntries(ticket.filas)['Código de GestoPago']).toBe('01');
     // Nunca se presenta el -1 ni datos internos
-    expect(JSON.stringify(ticket)).not.toMatch(/-1|Bearer|IP/);
+    expect(JSON.stringify(ticket)).not.toMatch(/Bearer|"IP"|52\.9\./);
+    // -1 aparece solo como NUM_AUTORIZACION del proveedor, nunca como número de autorización del pago
+    expect(filas['NUM_AUTORIZACION']).toBe('-1');
+    expect(Object.fromEntries(ticket.filas)['Número de autorización']).toBe('GestoPago no envió número de autorización');
   });
 
-  it('los valores vienen de la respuesta: sin validación no hay sección y no se inventan valores', () => {
-    expect(seccionValidacion('U', '2026-11-30T10:00:00', undefined)).toBeUndefined();
-    expect(seccionValidacion('U', '2026-11-30T10:00:00', {})).toBeUndefined();
+  it('sin respuesta guardada la sección aparece igual, sin inventar valores', () => {
+    const sinDatos = Object.fromEntries(seccionValidacion('U', '2026-11-30T10:00:00', undefined).filas);
+    expect(sinDatos['NUM_AUTORIZACION']).toBe(SIN_RESPUESTA_GUARDADA);
+    expect(sinDatos['MENSAJE']).toBe(SIN_RESPUESTA_GUARDADA);
+    expect(sinDatos['Código de respuesta']).toBeUndefined();
     const ticket = ticketDesdeComprobante({ ...COMPROBANTE, validacionServicio: undefined });
-    expect(ticket.validacion).toBeUndefined();
+    expect(Object.fromEntries(ticket.validacion!.filas)['NUM_AUTORIZACION']).toBe(SIN_RESPUESTA_GUARDADA);
     const valido = seccionValidacion('U', undefined, { codigoRespuesta: '01', resultado: 'Validado' })!;
     expect(Object.fromEntries(valido.filas)['Resultado de validación']).toBe('Validado');
   });
@@ -120,19 +126,25 @@ describe('message, isValid y leyenda del producto', () => {
     expect(filas['message']).toBe('Origen Valido');
     expect(filas['isValid']).toBe('false');
     // Valores dinámicos: otro mensaje y true se muestran igual
-    expect(filasRespuestaServicio({ mensajeProveedor: 'Otro', isValid: true })).toEqual([
+    expect(filas['NUM_AUTORIZACION']).toBe('-1');
+    expect(filas['MENSAJE']).toBe('Origen Valido');
+    expect(filasRespuestaServicio({ mensajeProveedor: 'Otro', isValid: true, numAutorizacion: '123' })).toEqual([
+      ['NUM_AUTORIZACION', '123'],
+      ['MENSAJE', 'Otro'],
       ['message', 'Otro'],
       ['isValid', 'true'],
     ]);
-    // Sin datos no se inventa nada
-    expect(filasRespuestaServicio(undefined)).toEqual([]);
-    expect(filasRespuestaServicio({ codigoRespuesta: '05' })).toEqual([]);
+    // Sin datos: NUM_AUTORIZACION y MENSAJE aparecen sin inventar valores
+    expect(filasRespuestaServicio(undefined)).toEqual([
+      ['NUM_AUTORIZACION', SIN_RESPUESTA_GUARDADA],
+      ['MENSAJE', SIN_RESPUESTA_GUARDADA],
+    ]);
   });
 
   it('el PDF incluye la leyenda completa en varias páginas si hace falta y conserva los datos', async () => {
     const doc = await generarTicketPdf(ticketDesdeComprobante(COMPROBANTE));
     const pdf = doc.output();
-    for (const texto of ['Declaracion bajo protesta de decir verdad', 'Aviso de Privacidad', 'Estimado cliente',
+    for (const texto of ['(NUM_AUTORIZACION)', '(-1)', '(MENSAJE)', 'Declaracion bajo protesta de decir verdad', 'Aviso de Privacidad', 'Estimado cliente',
       'contacto@puntored.mx', 'registro 22477', '(message)', '(Origen Valido)', '(isValid)', '(false)', 'UPC-ORIGINAL-77']) {
       expect(pdf).toContain(texto);
     }

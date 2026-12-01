@@ -236,6 +236,8 @@ export interface ValidacionServicioDTO {
   isValid?: boolean;
   /** message de GestoPago (p. ej. "Origen Valido"). */
   mensajeProveedor?: string;
+  /** NUM_AUTORIZACION de la validación de origen tal como llegó (p. ej. "-1"); no es una autorización del pago. */
+  numAutorizacion?: string;
   fechaConsulta?: string;
   leyenda?: string;
 }

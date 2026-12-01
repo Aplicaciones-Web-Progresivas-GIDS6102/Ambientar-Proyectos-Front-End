@@ -585,7 +585,7 @@ export const HistorialPage: React.FC = () => {
                   </div>
                 )}
               </div>
-              {filasRespuestaServicio(selectedTx.validacionServicio).length > 0 && (
+              {(
                 <div
                   aria-label="Validación del servicio"
                   style={{

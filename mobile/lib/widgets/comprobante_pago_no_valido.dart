@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/utils/descarga_archivos.dart';
 import '../core/utils/formatters.dart';
 import '../core/utils/leyenda_producto.dart';
+import '../features/pagos/vista_ticket_screen.dart';
 import '../core/utils/ticket_pdf.dart';
 import '../models/api_models.dart';
 import '../theme/app_theme.dart';
@@ -58,6 +59,11 @@ class ComprobantePagoNoValido extends StatelessWidget {
     ];
 
     final validacion = seccionValidacion(c.upc, c.fechaHora, c.validacionServicio);
+    final ticket = TicketPago.desdeComprobante(c,
+        servicio: servicio,
+        cuenta: cuenta != null ? 'N° $cuenta' : null,
+        referencia: referencia,
+        leyendaProducto: leyendaProducto);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -107,7 +113,7 @@ class ComprobantePagoNoValido extends StatelessWidget {
             const LeyendaProductoWidget(),
           ]),
         ),
-        if (validacion != null) ...[
+        ...[ // La validación del servicio siempre se muestra
           const SizedBox(height: 10),
           const Divider(height: 1),
           const SizedBox(height: 8),
@@ -128,15 +134,18 @@ class ComprobantePagoNoValido extends StatelessWidget {
         const SizedBox(height: 12),
         SizedBox(
           width: double.infinity,
+          child: OutlinedButton.icon(
+            key: const Key('ver-ticket'),
+            onPressed: () => VistaTicketScreen.abrir(context, ticket),
+            icon: const Icon(Icons.visibility_outlined),
+            label: const Text('Ver ticket'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
           child: ElevatedButton.icon(
-            onPressed: () => descargarTicket(
-              context,
-              TicketPago.desdeComprobante(c,
-                  servicio: servicio,
-                  cuenta: cuenta != null ? 'N° $cuenta' : null,
-                  referencia: referencia,
-                  leyendaProducto: leyendaProducto),
-            ),
+            onPressed: () => descargarTicket(context, ticket),
             icon: const Icon(Icons.download),
             label: const Text('Descargar ticket PDF'),
           ),

@@ -27,12 +27,19 @@ export const TITULO_VALIDACION = 'INFORMACIÓN DE VALIDACIÓN DEL SERVICIO';
  * isValid=false es lo esperado mientras GestoPago no autorice la IP: confirma que se recibió la respuesta.
  */
 export function filasRespuestaServicio(validacion?: ValidacionServicioDTO): Array<[string, string]> {
-  const filas: Array<[string, string]> = [];
+  // NUM_AUTORIZACION y MENSAJE siempre aparecen; si la operación no tiene la respuesta guardada se indica así
+  const filas: Array<[string, string]> = [
+    ['NUM_AUTORIZACION', validacion?.numAutorizacion ?? SIN_RESPUESTA_GUARDADA],
+    ['MENSAJE', validacion?.mensajeProveedor ?? SIN_RESPUESTA_GUARDADA],
+  ];
   if (!validacion) return filas;
   if (validacion.mensajeProveedor) filas.push(['message', validacion.mensajeProveedor]);
   if (typeof validacion.isValid === 'boolean') filas.push(['isValid', String(validacion.isValid)]);
   return filas;
 }
+
+/** Texto para operaciones anteriores que no tienen guardada la respuesta de GestoPago. */
+export const SIN_RESPUESTA_GUARDADA = 'Sin respuesta registrada';
 
 /**
  * Sección de validación del servicio con el UPC y la fecha de la operación original (nunca se generan nuevos).
@@ -42,20 +49,20 @@ export function seccionValidacion(
   upc: string,
   fechaOperacion: string | undefined,
   validacion?: ValidacionServicioDTO
-): SeccionValidacion | undefined {
-  if (!validacion || (!validacion.codigoRespuesta && !validacion.resultado)) return undefined;
+): SeccionValidacion {
+  // La sección siempre se muestra (NUM_AUTORIZACION y MENSAJE son obligatorios en el ticket)
   const filas: Array<[string, string]> = [
     ['Referencia de operación (UPC)', upc],
     ['Fecha de operación', fechaOperacion ? formatDateTime(fechaOperacion) : 'No disponible'],
     ['Número de autorización / referencia', upc],
   ];
-  if (validacion.codigoRespuesta) filas.push(['Código de respuesta', validacion.codigoRespuesta]);
-  if (validacion.resultado) filas.push(['Resultado de validación', validacion.resultado]);
+  if (validacion?.codigoRespuesta) filas.push(['Código de respuesta', validacion.codigoRespuesta]);
+  if (validacion?.resultado) filas.push(['Resultado de validación', validacion.resultado]);
   filas.push(...filasRespuestaServicio(validacion));
   return {
     filas,
     leyenda:
-      validacion.leyenda ||
+      validacion?.leyenda ||
       'La respuesta del servicio Gesto Pago fue recibida y procesada. El resultado de validación corresponde a la respuesta proporcionada por el proveedor.',
   };
 }

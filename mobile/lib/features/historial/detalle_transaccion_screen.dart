@@ -7,6 +7,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/provider_avatar.dart';
 import '../../widgets/status_badge.dart';
 import '../../widgets/comprobante_pago_no_valido.dart';
+import '../pagos/vista_ticket_screen.dart';
 
 /// 11. Pantalla de Detalle de Transacción
 class DetalleTransaccionScreen extends StatefulWidget {
@@ -98,6 +99,27 @@ class _DetalleTransaccionScreenState extends State<DetalleTransaccionScreen> {
               referencia: _tx.referencia ?? _tx.telefono,
               leyendaProducto: _tx.leyendaProducto,
             ),
+          if (_tx.estado == 'APLICADO') ...[
+            Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const Key('ver-ticket'),
+                  onPressed: () => VistaTicketScreen.abrir(context, ticketDesdeRegistro(_tx)!),
+                  icon: const Icon(Icons.visibility_outlined),
+                  label: const Text('Ver ticket'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => descargarTicket(context, ticketDesdeRegistro(_tx)!),
+                  icon: const Icon(Icons.download),
+                  label: const Text('Descargar'),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 12),
+          ],
           Card(
             child: Padding(
               padding: const EdgeInsets.all(22),
@@ -190,7 +212,7 @@ class _DetalleTransaccionScreenState extends State<DetalleTransaccionScreen> {
                       ],
                     ),
                   ),
-                  if (filasRespuestaServicio(_tx.validacionServicio).isNotEmpty) ...[
+                  ...[ // La validación del servicio siempre se muestra
                     const SizedBox(height: 8),
                     Container(
                       key: const Key('validacion-servicio-historial'),

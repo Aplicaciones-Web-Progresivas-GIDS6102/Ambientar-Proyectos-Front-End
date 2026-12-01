@@ -243,6 +243,8 @@ class ValidacionServicio {
   final bool? isValid;
   /// message de GestoPago (p. ej. "Origen Valido").
   final String? mensajeProveedor;
+  /// NUM_AUTORIZACION de la validación de origen tal como llegó (p. ej. "-1"); no es una autorización del pago.
+  final String? numAutorizacion;
   final String? fechaConsulta;
   final String? leyenda;
 
@@ -252,6 +254,7 @@ class ValidacionServicio {
     this.validacionCompletada,
     this.isValid,
     this.mensajeProveedor,
+    this.numAutorizacion,
     this.fechaConsulta,
     this.leyenda,
   });
@@ -264,6 +267,7 @@ class ValidacionServicio {
       validacionCompletada: json['validacionCompletada'] is bool ? json['validacionCompletada'] as bool : null,
       isValid: json['isValid'] is bool ? json['isValid'] as bool : null,
       mensajeProveedor: ComprobantePago._texto(json['mensajeProveedor']),
+      numAutorizacion: ComprobantePago._texto(json['numAutorizacion']),
       fechaConsulta: ComprobantePago._texto(json['fechaConsulta']),
       leyenda: ComprobantePago._texto(json['leyenda']),
     );
@@ -276,6 +280,7 @@ class ValidacionServicio {
         'validacionCompletada': validacionCompletada,
         'isValid': isValid,
         'mensajeProveedor': mensajeProveedor,
+        'numAutorizacion': numAutorizacion,
         'fechaConsulta': fechaConsulta,
         'leyenda': leyenda,
       };

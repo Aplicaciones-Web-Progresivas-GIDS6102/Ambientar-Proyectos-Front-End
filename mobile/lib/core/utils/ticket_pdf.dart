@@ -8,6 +8,9 @@ import 'formatters.dart';
 import 'leyenda_producto.dart';
 
 const String tituloValidacion = 'INFORMACIÓN DE VALIDACIÓN DEL SERVICIO';
+
+/// Texto para operaciones anteriores que no tienen guardada la respuesta de GestoPago.
+const String sinRespuestaGuardada = 'Sin respuesta registrada';
 const String leyendaValidacionPorDefecto = 'La respuesta del servicio Gesto Pago fue recibida y procesada. '
     'El resultado de validación corresponde a la respuesta proporcionada por el proveedor.';
 
@@ -20,21 +23,24 @@ class SeccionValidacion {
 
 /// Usa el UPC y la fecha de la operación original (nunca genera nuevos). El número de autorización / referencia es
 /// el UPC de nuestro sistema: el '-1' de GestoPago no es una autorización.
-SeccionValidacion? seccionValidacion(String upc, String? fechaOperacion, ValidacionServicio? v) {
-  if (v == null || (v.codigoRespuesta == null && v.resultado == null)) return null;
+SeccionValidacion seccionValidacion(String upc, String? fechaOperacion, ValidacionServicio? v) {
+  // La sección siempre se muestra (NUM_AUTORIZACION y MENSAJE son obligatorios en el ticket)
   return SeccionValidacion([
     ['Referencia de operación (UPC)', upc],
     ['Fecha de operación', (fechaOperacion ?? '').isEmpty ? 'No disponible' : AppFormatters.formatDateTime(fechaOperacion!)],
     ['Número de autorización / referencia', upc],
-    if (v.codigoRespuesta != null) ['Código de respuesta', v.codigoRespuesta!],
-    if (v.resultado != null) ['Resultado de validación', v.resultado!],
+    if (v?.codigoRespuesta != null) ['Código de respuesta', v!.codigoRespuesta!],
+    if (v?.resultado != null) ['Resultado de validación', v!.resultado!],
     ...filasRespuestaServicio(v),
-  ], v.leyenda ?? leyendaValidacionPorDefecto);
+  ], v?.leyenda ?? leyendaValidacionPorDefecto);
 }
 
 /// "message" e "isValid" tal como los respondió GestoPago (respuesta guardada, nunca valores fijos).
 /// isValid=false es lo esperado mientras GestoPago no autorice la IP: confirma que se recibió la respuesta.
 List<List<String>> filasRespuestaServicio(ValidacionServicio? v) => [
+      // NUM_AUTORIZACION y MENSAJE siempre aparecen; si la operación no tiene la respuesta guardada se indica así
+      ['NUM_AUTORIZACION', v?.numAutorizacion ?? sinRespuestaGuardada],
+      ['MENSAJE', v?.mensajeProveedor ?? sinRespuestaGuardada],
       if (v?.mensajeProveedor != null) ['message', v!.mensajeProveedor!],
       if (v?.isValid != null) ['isValid', v!.isValid.toString()],
     ];
@@ -120,6 +126,32 @@ class TicketPago {
       nombreArchivo: 'ticket-$upc.pdf',
     );
   }
+}
+
+/// Ticket de una compra del historial: comprobante de pago no válido o ticket de pago aplicado.
+/// Null para operaciones sin resultado final (p. ej. pendientes de confirmación).
+TicketPago? ticketDesdeRegistro(TransaccionRegistro tx) {
+  final servicio = '${tx.nombreServicio} — ${tx.nombreProducto}';
+  final referencia = tx.referencia ?? tx.telefono;
+  if (tx.estado == 'RECHAZADO' && tx.comprobante != null) {
+    return TicketPago.desdeComprobante(tx.comprobante!,
+        servicio: servicio, cuenta: 'N° ${tx.numCuenta}', referencia: referencia, leyendaProducto: tx.leyendaProducto);
+  }
+  if (tx.estado == 'APLICADO') {
+    return TicketPago.pagoAplicado(
+      upc: tx.upc,
+      fechaHora: tx.fechaHora,
+      servicio: servicio,
+      monto: tx.monto,
+      moneda: tx.moneda,
+      numAutorizacion: tx.numAutorizacion,
+      cuenta: 'N° ${tx.numCuenta}',
+      referencia: referencia,
+      leyendaProducto: tx.leyendaProducto,
+      validacionServicio: tx.validacionServicio,
+    );
+  }
+  return null;
 }
 
 /// Las fuentes estándar del PDF solo cubren Latin-1: se sustituyen los signos que no representan.

@@ -50,9 +50,14 @@ void main() {
       expect(jsonEncode(ticket.validacion!.filas), isNot(contains('-1')));
     });
 
-    test('sin validación del backend no hay sección (no se inventan valores)', () {
+    test('sin validación del backend la sección aparece igual, sin inventar valores', () {
       final sinValidacion = Map<String, dynamic>.from(comprobanteJson)..remove('validacionServicio');
-      expect(TicketPago.desdeComprobante(ComprobantePago.fromJson(sinValidacion)).validacion, isNull);
+      final filas = {
+        for (final f in TicketPago.desdeComprobante(ComprobantePago.fromJson(sinValidacion)).validacion!.filas) f[0]: f[1]
+      };
+      expect(filas['NUM_AUTORIZACION'], sinRespuestaGuardada);
+      expect(filas['MENSAJE'], sinRespuestaGuardada);
+      expect(filas.containsKey('Código de respuesta'), isFalse);
       expect(ValidacionServicio.fromJson({'codigoRespuesta': ''}), isNull);
       // Se conserva en el historial local
       final ida = ComprobantePago.fromJson(jsonDecode(jsonEncode(ComprobantePago.fromJson(comprobanteJson).toJson())));

@@ -16,6 +16,7 @@ void main() {
     'validacionCompletada': false,
     'isValid': false,
     'mensajeProveedor': 'Origen Valido',
+    'numAutorizacion': '-1',
   };
 
   TransaccionRegistro registro({ValidacionServicio? validacion, String estado = 'APLICADO'}) => TransaccionRegistro(
@@ -42,17 +43,24 @@ void main() {
       final v = ValidacionServicio.fromJson(validacionJson)!;
       expect(v.isValid, isFalse);
       expect(filasRespuestaServicio(v), [
+        ['NUM_AUTORIZACION', '-1'],
+        ['MENSAJE', 'Origen Valido'],
         ['message', 'Origen Valido'],
         ['isValid', 'false'],
       ]);
-      final filas = {for (final f in seccionValidacion('U1', '2026-11-30T10:15:30', v)!.filas) f[0]: f[1]};
+      final filas = {for (final f in seccionValidacion('U1', '2026-11-30T10:15:30', v).filas) f[0]: f[1]};
       expect(filas['message'], 'Origen Valido');
       expect(filas['isValid'], 'false');
-      expect(filasRespuestaServicio(const ValidacionServicio(mensajeProveedor: 'Otro', isValid: true)), [
+      expect(filasRespuestaServicio(const ValidacionServicio(mensajeProveedor: 'Otro', isValid: true, numAutorizacion: '7')), [
+        ['NUM_AUTORIZACION', '7'],
+        ['MENSAJE', 'Otro'],
         ['message', 'Otro'],
         ['isValid', 'true'],
       ]);
-      expect(filasRespuestaServicio(null), isEmpty);
+      expect(filasRespuestaServicio(null), [
+        ['NUM_AUTORIZACION', sinRespuestaGuardada],
+        ['MENSAJE', sinRespuestaGuardada],
+      ]);
     });
 
     test('el historial local conserva la validación', () {
@@ -75,14 +83,19 @@ void main() {
       expect(find.descendant(of: caja, matching: find.textContaining('código 05')), findsOneWidget);
       expect(find.descendant(of: caja, matching: find.textContaining('message: Origen Valido', findRichText: true)), findsOneWidget);
       expect(find.descendant(of: caja, matching: find.textContaining('isValid: false', findRichText: true)), findsOneWidget);
+      expect(find.descendant(of: caja, matching: find.textContaining('NUM_AUTORIZACION: -1', findRichText: true)), findsOneWidget);
+      expect(find.descendant(of: caja, matching: find.textContaining('MENSAJE: Origen Valido', findRichText: true)), findsOneWidget);
     });
 
-    testWidgets('sin validación guardada no se muestra la caja', (tester) async {
+    testWidgets('sin validación guardada la caja aparece indicando que no hay respuesta registrada', (tester) async {
       await tester.pumpWidget(MaterialApp(
         home: DetalleTransaccionScreen(controller: AppStateController(), transaccion: registro()),
       ));
       await tester.pump();
-      expect(find.byKey(const Key('validacion-servicio-historial')), findsNothing);
+      final caja = find.byKey(const Key('validacion-servicio-historial'));
+      expect(caja, findsOneWidget);
+      expect(find.descendant(of: caja, matching: find.textContaining('NUM_AUTORIZACION: $sinRespuestaGuardada', findRichText: true)),
+          findsOneWidget);
     });
   });
 
@@ -130,7 +143,10 @@ void main() {
       expect(find.textContaining('Información del producto', findRichText: true), findsOneWidget);
       expect(find.text('Aviso de Privacidad'), findsOneWidget);
       expect(find.text('message'), findsOneWidget);
-      expect(find.text('Origen Valido'), findsOneWidget);
+      expect(find.text('NUM_AUTORIZACION'), findsOneWidget);
+      expect(find.text('-1'), findsOneWidget);
+      expect(find.text('MENSAJE'), findsOneWidget);
+      expect(find.text('Origen Valido'), findsNWidgets(2)); // MENSAJE y message
       expect(find.text('isValid'), findsOneWidget);
       expect(find.text('false'), findsOneWidget);
     });

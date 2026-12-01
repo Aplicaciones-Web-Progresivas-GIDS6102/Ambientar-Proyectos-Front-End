@@ -6,6 +6,7 @@ import '../../routes/app_routes.dart';
 import '../../theme/app_theme.dart';
 import '../../core/utils/ticket_pdf.dart';
 import '../../widgets/comprobante_pago_no_valido.dart';
+import 'vista_ticket_screen.dart';
 import '../../widgets/status_badge.dart';
 
 class ResultadoTransaccionArgs {
@@ -100,6 +101,19 @@ class _ResultadoTransaccionScreenState
       });
     }
   }
+
+  /// Ticket del pago aplicado con los datos de esta operación (UPC, fecha y validación del servicio).
+  TicketPago _ticketAplicado(ProductoDto p) => TicketPago.pagoAplicado(
+        upc: _currentResponse.upc,
+        fechaHora: _currentResponse.fechaOperacion,
+        servicio: '${p.servicio} — ${p.producto}',
+        monto: _currentResponse.monto,
+        numAutorizacion: _currentResponse.numAutorizacion,
+        cuenta: 'N° ${widget.args.numCuenta}',
+        referencia: widget.args.referencia,
+        leyendaProducto: p.legend,
+        validacionServicio: _currentResponse.validacionServicio,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -221,20 +235,14 @@ class _ResultadoTransaccionScreenState
                   ],
                   if (estado == 'APLICADO' && _currentResponse.upc.isNotEmpty) ...[
                     OutlinedButton.icon(
-                      onPressed: () => descargarTicket(
-                        context,
-                        TicketPago.pagoAplicado(
-                          upc: _currentResponse.upc,
-                          fechaHora: _currentResponse.fechaOperacion,
-                          servicio: '${p.servicio} — ${p.producto}',
-                          monto: _currentResponse.monto,
-                          numAutorizacion: _currentResponse.numAutorizacion,
-                          cuenta: 'N° ${widget.args.numCuenta}',
-                          referencia: widget.args.referencia,
-                          leyendaProducto: p.legend,
-                          validacionServicio: _currentResponse.validacionServicio,
-                        ),
-                      ),
+                      key: const Key('ver-ticket'),
+                      onPressed: () => VistaTicketScreen.abrir(context, _ticketAplicado(p)),
+                      icon: const Icon(Icons.visibility_outlined),
+                      label: const Text('Ver ticket'),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => descargarTicket(context, _ticketAplicado(p)),
                       icon: const Icon(Icons.download),
                       label: const Text('Descargar ticket PDF'),
                     ),
